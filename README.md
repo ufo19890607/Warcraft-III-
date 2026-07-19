@@ -693,3 +693,226 @@ if counter >= n then
     set counter = 0
 endif
 ```
+
+---
+
+## 多玩家对战模式（multiplayer，2026-07-19 第一阶段完成）
+
+### 概述
+
+OVU（Orc vs UD）多玩家对战图，玩家控制 UD，AI 控制 Orc。玩家自行选英雄、选兵，有倒计时战斗开始机制。
+
+### 底座图
+
+
+
+**注意**：这个底座图是 （typo，无 ），不是 。
+
+### 出包命令
+
+=== Step 1: Standard build pipeline (all injectors except hero-limit) ===
+==========================================
+ 训练图 AIML 注入流水线
+==========================================
+输入: /data/ufo/Warcraft-III-poc/base-reforged/UD-decisive-mutiplayer.w3x
+
+[1/10] 解包 war3map.j + war3map.doo...
+    31885 行
+[2/10] 注入齐射...
+[SALVO] inserted globals
+[SALVO] inserted functions
+[SALVO] hooked SalvoInit into main()
+[SALVO] OK -> /tmp/tmp.PxiV7FqHBl/war3map.j (1415253 bytes)
+[3/10] 注入暗影猎手...
+[SHAMAN] inserted globals
+[SHAMAN] inserted functions
+[SHAMAN] hooked SH_Init into main()
+[SHAMAN] cleared Trig_Computer1Combat_AI_Func007A
+[SHAMAN] cleared Trig_Computer2Combat_AI_Func007A
+[SHAMAN] OK -> /tmp/tmp.PxiV7FqHBl/war3map.j (1431420 bytes)
+[3.5/10] 注入TC智能践踏...
+[HERO-MAGIC] hooked stomp: Trig_Computer2Combat_AI_Func006A
+[HERO-MAGIC] hooked stomp: Trig_Computer1Combat_AI_Func006A
+[HERO-MAGIC] inserted globals
+[HERO-MAGIC] inserted functions
+[HERO-MAGIC] OK -> /tmp/tmp.PxiV7FqHBl/war3map.j (1434288 bytes)
+[4/10] 注入集火后撤...
+[FOCUS V35] inserted focus retreat globals
+[FOCUS V35] inserted focus retreat functions before SalvoTick
+[FOCUS V35] inserted FocusEnemyCX/CY globals
+[FOCUS V35] functions injected; SalvoTick managed by creep_control
+[FOCUS V35] added FocusHPTable init to SalvoInit
+[FOCUS V35] Focus retreat injected into /tmp/tmp.PxiV7FqHBl/war3map.j
+[5/10] 注入补刀 / 防补刀...
+[V46] inserted dynamic burst creep globals
+[V46] inserted dynamic burst creep functions
+[V46] inserted CreepTick + CreepTimerInit
+[V46] rewrote SalvoTick
+[V42] excluded okod from Computer1Combat_AI army-attack filter
+[V42] excluded okod from Computer2Combat_AI army-attack filter
+[V40] patched Computer1Combat_AI: selective guard on army-attack
+[V40] patched Computer2Combat_AI: selective guard on army-attack
+[V46] injected round-start state reset into Variable Reset
+[V46] hooked CreepTimerInit into main()
+[V46] Dynamic burst creep control injected into /tmp/tmp.PxiV7FqHBl/war3map.j
+[6/10] 注入围杀...
+[V39] inserted surround globals
+[V39] inserted surround functions
+[V39] surround uses independent timer, SalvoTick patch skipped
+[V39] registered SurroundInit call after SalvoInit
+[V39] Surround AI injected into /tmp/tmp.PxiV7FqHBl/war3map.j
+[7/10] 注入逃跑...
+[ESCAPE] 683 trees, 1240 grid cells
+[ESCAPE] inserted globals
+[ESCAPE] inserted functions
+[ESCAPE] registered EscapeInit
+[ESCAPE] injected into /tmp/tmp.PxiV7FqHBl/war3map.j
+[8/10] 注入卡位...
+[BLK] globals ok
+[BLK] functions ok
+[BLK] hooked
+[BLK] V12 done
+[8/10] 注入剑圣逃脱...
+[BM] inserted globals
+[BM] inserted functions
+[BM] priority code generated from aiml_target_priority.py
+[BM] hooked BM_Tick into SH_Tick
+[BM] added state reset to Variable Reset block
+[BM] patched Trig_Computer1Combat_AI_Func001001002 to exclude Blademaster
+[BM] patched Trig_Computer2Combat_AI_Func002001002 to exclude Blademaster
+[BM] WARN: Trig_AntiCheat_Computer1_BM_Actions not found, skip
+[BM] WARN: Trig_AntiCheat_Computer2_BM_Actions not found, skip
+[BM] WARNING: BM skill learning pattern not found, skip
+[BM] Blademaster AI (EVADE+HUNT+DASH) injected into /tmp/tmp.PxiV7FqHBl/war3map.j
+[9/11] 注入科多兽吞噬后撤...
+[KODO] inserted globals
+[KODO] inserted functions
+[KODO] hooked into SalvoTick
+[KODO] Kodo devour-retreat AI injected into /tmp/tmp.PxiV7FqHBl/war3map.j
+[9.5/11] 注入灵魂行者施法...
+[SW] inserted Spirit Walker functions before SalvoTick
+[SW] hooked SW_Tick into SalvoTick
+[SW] Spirit Walker spell AI injected (2 changes)
+[SW] wrote /tmp/tmp.PxiV7FqHBl/war3map.j
+[9/10] 注入Debug命令...
+added DebugToggle + DebugInit functions
+hooked DebugInit into main()
+[DEBUG] Debug command injected into /tmp/tmp.PxiV7FqHBl/war3map.j
+[8.5/11] injecting draft mode...
+[DRAFT] inserted globals
+[DRAFT] inserted functions
+[DRAFT] inserted countdown + chat handler into C3Round3_Actions
+[DRAFT] injection complete
+[11/11] pjass 语法检查...
+    0 errors ✓
+
+打包 Reforged...
+    /data/ufo/Warcraft-III-poc/wc3-ai-pipeline/../converted-reforged/UD-HeroLimit-Reforged.w3x (780K)
+打包 1.27...
+version=8, subversion=11, count=1042
+tail copied: 8 bytes
+  special doodads: version=0, count=0
+wrote /tmp/tmp.PxiV7FqHBl/downgrade/war3map.doo.tmp: 52124 bytes (was 56292)
+warning: 0 entries had item drops (lossy)
+version=8 sub=11 units=7
+wrote /tmp/tmp.PxiV7FqHBl/downgrade/war3mapUnits.doo.tmp: 793 bytes (was 805)
+fixed 4 'no-random' sentinels (-1 -> 0+default)
+Parsed w3i v33, players=2, forces=2, upgrades=0, techs=0
+  tail consumed at offset 397, remaining bytes = 0
+  mapName=b'TRIGSTR_004'
+  tileset=b'L'
+Wrote /tmp/tmp.PxiV7FqHBl/downgrade/war3map.w3i.tmp (341 bytes, original 397)
+OK: /tmp/tmp.PxiV7FqHBl/downgrade/war3map.w3a (1265 bytes v3) -> /tmp/tmp.PxiV7FqHBl/downgrade/war3map.w3a.tmp (1137 bytes v2)
+OK: /tmp/tmp.PxiV7FqHBl/downgrade/war3map.w3h (72 bytes v3) -> /tmp/tmp.PxiV7FqHBl/downgrade/war3map.w3h.tmp (48 bytes v2)
+OK: /tmp/tmp.PxiV7FqHBl/downgrade/war3map.w3q (52 bytes v3) -> /tmp/tmp.PxiV7FqHBl/downgrade/war3map.w3q.tmp (36 bytes v2)
+OK: /tmp/tmp.PxiV7FqHBl/downgrade/war3map.w3u (7121 bytes v3) -> /tmp/tmp.PxiV7FqHBl/downgrade/war3map.w3u.tmp (6561 bytes v2)
+V12->V11: /tmp/tmp.PxiV7FqHBl/downgrade/war3map.w3e (100173 bytes) -> /tmp/tmp.PxiV7FqHBl/downgrade/war3map.w3e.tmp (87660 bytes), 12513 cells
+    /data/ufo/Warcraft-III-poc/wc3-ai-pipeline/../converted-1.27/UD-HeroLimit-1.27.w3x (556K)
+
+==========================================
+ 完成!
+ 功能：TC践踏 | 暗影猎手 | 齐射 | 集火后撤 | 补刀 | 围杀 | 逃跑 | 剑圣逃脱 | 科多后撤 | 卡位
+ 命令：-debug | -creep | -surround | -escape
+==========================================
+
+=== Step 2: Unpack 1.27, inject hero-limit, repack ===
+[HERO-LIMIT-331] Injected -> /tmp/hl_build_3620780/war3map.j.injected
+  Checking syntax...
+Parse successful:    37539 lines: /tmp/hl_build_3620780/war3map.j
+
+=== DONE ===
+  1.27: converted-1.27/UD-HeroLimit-1.27.w3x  (558K)
+
+输出：
+
+### 注入模块
+
+| 脚本 | 功能 |
+|---|---|
+|  | V7：3 英雄上限 + 3-3-1 等级 + 删除酒馆/祭坛 |
+|  | 30s 倒计时 + 输入  开始战斗 + 删兵营 |
+
+### 英雄上限逻辑（inject_hero_limit_331.py V7）
+
+1. 使用  监听酒馆/祭坛的英雄购买（不是 TRAIN！）
+2. OVU 角色：Race1Player = Orc AI（Player(0)），Race2Player = UD 玩家（Player(1)）
+3. 第 1/2 个英雄 → 直接升到 3 级，第 3 个 → 1 级
+4. 达到 3 个英雄后：RemoveUnit 多余英雄，删除全图 ntav（酒馆）和 u00B（祭坛）
+5. 只监听 P0/P1 的 SELL 事件，AI 用 CreateNUnitsAtLoc 创建的英雄不触发
+
+### Draft 倒计时（inject_draft_mode.py）
+
+1. C3Round3_Actions 末尾：启动 30s 隐藏倒计时 + 注册  聊天事件
+2. 倒计时结束或输入 ： → 删兵营  → 锁定 food cap 70
+3. 不显示额外的计时器对话框（已去掉，避免和底座图自带  计时器重复）
+
+
+---
+
+## 多玩家对战模式（multiplayer，2026-07-19 第一阶段完成）
+
+### 概述
+
+OVU（Orc vs UD）多玩家对战图，玩家控制 UD，AI 控制 Orc。玩家自行选英雄、选兵，有倒计时战斗开始机制。
+
+### 底座图
+
+`base-reforged/UD-decisive-mutiplayer.w3x`
+
+注意：这个底座图是 `mutiplayer`（typo，无 `l`），不是 `multiplayer`。
+
+### 出包命令
+
+```bash
+cd /data/ufo/Warcraft-III-poc
+bash build_127_hero_limit.sh
+```
+
+输出：`converted-1.27/UD-HeroLimit-1.27.w3x`
+
+### 注入模块
+
+| 脚本 | 功能 |
+|---|---|
+| `inject_hero_limit_331.py` | V7：3 英雄上限 + 3-3-1 等级 + 删除酒馆/祭坛 |
+| `inject_draft_mode.py` | 30s 倒计时 + 输入 `g` 开始战斗 + 删兵营 |
+
+### 英雄上限逻辑（inject_hero_limit_331.py V7）
+
+1. 使用 `EVENT_PLAYER_UNIT_SELL` 监听酒馆/祭坛的英雄购买（不是 TRAIN！）
+2. OVU 角色：Race1Player = Orc AI（Player(0)），Race2Player = UD 玩家（Player(1)）
+3. 第 1/2 个英雄 -> 直接升到 3 级，第 3 个 -> 1 级
+4. 达到 3 个英雄后：RemoveUnit 多余英雄，删除全图 ntav（酒馆）和 u00B（祭坛）
+5. 只监听 P0/P1 的 SELL 事件，AI 用 CreateNUnitsAtLoc 创建的英雄不触发
+
+### Draft 倒计时（inject_draft_mode.py）
+
+1. C3Round3_Actions 末尾：启动 30s 隐藏倒计时 + 注册 `g` 聊天事件
+2. 倒计时结束或输入 `g`：Trig_C3Round3_DraftEnd() -> 删兵营 u00A -> 锁定 food cap 70
+3. 不显示额外的计时器对话框（已去掉，避免和底座图自带计时器重复）
+
+### 待实现
+
+1. 补充其他 3 个族的对局（HVU、UVO、OVU 全部配对）
+2. 装备购买系统
+3. 真正多人对战（目前是 PvAI）
