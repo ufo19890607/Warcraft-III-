@@ -916,3 +916,67 @@ Trig_Computer2Combat_AI_Func002001002 to exclude Blademaster
 | Burrow | Bbur | Abur | 30 |
 | Frost Armor slow | Bfro | Bfro | - |
 | Slow | Bslo | Bslo (assumed) | - |
+
+---
+
+## 坑 33：多玩家对战的 N 个坑（2026-07-19 全记录）
+
+### 坑 33a：酒馆/祭坛英雄购买用 SELL 事件，不是 TRAIN
+
+**发现时间**：2026-07-19
+
+**现象**：hero limit 注入器用 EVENT_PLAYER_UNIT_TRAIN_START/TRAIN_FINISH，英雄随便选，完全不限制。
+
+**根因**：地图的 ntav（酒馆）和 u00B（自定义祭坛）是"点一下就出英雄"的购买模式，走的是 EVENT_PLAYER_UNIT_SELL，不是训练条。TRAIN 事件从不触发。
+
+**修复**：改用 EVENT_PLAYER_UNIT_SELL，GetSoldUnit() 获取购买的单位。
+
+### 坑 33b：DestroyGroup(GetUnitsOfTypeIdAll('ntav')) 不删单位
+
+**现象**：达到 3 英雄后酒馆/祭坛还在。
+
+**根因**：GetUnitsOfTypeIdAll 返回的是临时 group handle，DestroyGroup 只销毁 handle，不 RemoveUnit 实际单位。
+
+**修复**：用 GroupEnumUnitsOfPlayer + FirstOfGroup 循环 + RemoveUnit 才能真正删除建筑。
+
+### 坑 33c：GroupEnumUnitsOfType rawcode 参数类型错误
+
+**现象**：pjass 报 `Cannot convert integer to string in parameter unitname`。
+
+**根因**：GroupEnumUnitsOfType 在某些 common.j 版本里第二个参数声明为 string（虽然 WC3 里应该是 integer constant 如 'ntav'）。
+
+**修复**：不用 GroupEnumUnitsOfType，改用 GroupEnumUnitsOfPlayer + GetUnitTypeId == 'xxx' 过滤。
+
+### 坑 33d：AI 预创建的英雄被计入 PickCount
+
+**现象**：R3 一开始酒馆和祭坛就消失了，还没选英雄呢。
+
+**根因**：V4 用定时器扫描 Player(0) 和 Player(1) 的所有英雄。C3Round3_Actions 给 Race1Player（Player(0)）用 CreateNUnitsAtLoc 创建了 Ofar/Otch/Oshd 共 3 个英雄，扫描器在第一个 tick 就把它们计入了 PickCount[0] = 3，立即触发删除逻辑。
+
+**修复**：不用定时器扫描，只用 EVENT_PLAYER_UNIT_SELL 事件。CreateNUnitsAtLoc 创建的单位不触发 SELL 事件，只计数玩家真正买的英雄。
+
+### 坑 33e：两个计时器对话框重复显示
+
+**现象**：选英雄阶段同时显示 `Draft Phase (type g to start)` 和 `离战斗开始时间` 两个倒计时。
+
+**根因**：底座图自带 `离战斗开始时间` 计时器（原 C3Round3_Actions 创建），draft 注入器又加了一个 `Draft Phase` 计时器对话框。
+
+**修复**：从 inject_draft_mode.py 去掉 CreateTimerDialog/TimerDialogSetTitle/TimerDialogDisplay 三行，只保留隐藏倒计时的定时器本身和 `g` 聊天触发。
+
+### 坑 33f：底座图命名混乱
+
+**现象**：base-reforged/ 下有 UD-decisive-mutiplayer_1、_3、_6、multiplayer（带 `l`），不知道哪个是最新的。
+
+**根因**：多次修改底座图后保留了版本号和 wecom 下载的 `(6)` 后缀。
+
+**修复**：统一命名为 `UD-decisive-mutiplayer.w3x`（注意是 mutiplayer 不是 multiplayer），删掉所有带后缀的中间版本。
+
+### 多玩家对战底座图注意事项
+
+| 项目 | 值 |
+|---|---|
+| 底座图 | `base-reforged/UD-decisive-mutiplayer.w3x` |
+| 出包脚本 | `build_127_hero_limit.sh` |
+| 玩家角色 | Race1Player = Orc AI（Player(0)），Race2Player = UD 玩家（Player(1)）|
+| 课程 | Course 3 |
+| 版本 | 1.27 |
