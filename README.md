@@ -947,3 +947,21 @@ bash build_127_hero_limit.sh
 - 每次实质源码修改后立即英文 commit。
 - 保持“稳定优先”：避免重新引入面板隐藏/切换等复杂逻辑。
 - 构建脚本必须对注入后的 `war3map.j` 语法错误 hard fail。
+
+
+## 2026-07-22 回迁前置：两天坑点结论（来自 POC）
+
+> 本节用于正式仓回迁时快速避坑。详单见 POC 提交链。
+
+### 回迁前必须吸收的结论
+
+1. 图标链路必须按本图 rawcode 建映射，尤其是中立英雄与变体 ID。
+2. `Nalc` 相关图标不能凭名称猜测，需按验证后的映射落地。
+3. DraftMB 不做 hide/show 切换，避免引入额外不稳定。
+4. DraftMB 禁用 `MultiboardSetItemStyleBJ`。
+5. 重进 C3 必须支持状态重建（PickCount 与 TrackedTypes 同步归零）。
+6. 构建门禁对注入后 `war3map.j` 错误必须 hard fail。
+
+### 回迁时建议核对的 POC 提交
+
+`3ec4a0d, 83d74c4, ae9f2ea, 628db17, 7468cfd, c73eaed, db6405c, 637d286, 8181501, fb22492, e8f3352, f20f753, 5ae21e6`

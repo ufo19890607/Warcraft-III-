@@ -1026,3 +1026,36 @@ Trig_Computer2Combat_AI_Func002001002 to exclude Blademaster
 **规避**：
 - 对注入后 `war3map.j` 的 pjass 错误强制失败
 - 严禁 `|| true` 吞掉地图脚本语法错误
+
+
+## 2026-07-22 补充坑：正式仓回迁 DraftMB 的禁止项
+
+### 禁止项 1：照搬“面板隐藏/切换”方案
+
+**原因**：该路径在 POC 已证明复杂度高且稳定性差。
+
+**执行要求**：正式仓回迁时仅保留稳定更新，不引入 draft-end hide/show。
+
+---
+
+### 禁止项 2：在 DraftMB 链路恢复 `MultiboardSetItemStyleBJ`
+
+**原因**：1.27 下为已知高风险调用。
+
+**替代方案**：清空用 `SetItemValueBJ("") + SetItemIconBJ("")`。
+
+---
+
+### 禁止项 3：忽略重进 C3 的状态重建
+
+**原因**：会复现绿色图标和旧头像残留。
+
+**执行要求**：当 PickCount 清零但 TrackedTypes 有残留时，强制 reinit。
+
+---
+
+### 禁止项 4：构建脚本吞掉注入后的 pjass 错误
+
+**原因**：会产生“假成功”并误导测试。
+
+**执行要求**：注入后 `war3map.j` 错误 hard fail。
