@@ -1059,3 +1059,51 @@ Trig_Computer2Combat_AI_Func002001002 to exclude Blademaster
 **原因**：会产生“假成功”并误导测试。
 
 **执行要求**：注入后 `war3map.j` 错误 hard fail。
+
+## 2026-07-28 新增坑：Decisive-Legion 在 1.27 的对象数据交叉引用崩溃
+
+### 症状
+
+- 地图在 1.27 启动阶段直接崩溃（常见 memory read 异常）。
+- 同一版本在 Reforged 正常，且注入器开关变化不改变崩溃结论。
+
+### 误区
+
+- 误把问题归因于 `nmrk` 或宝物注入逻辑。
+- 误把问题归因于单一对象文件（`w3u` 或 `w3a`）本身。
+
+### 根因
+
+- 降级后的对象数据在 `w3u` 与 `w3a` 组合路径上存在高风险字符串引用。
+- 风险 rawcode 已验证集中在：`Ault`、`Aeib`、`Adec`。
+- 本质是单位技能列表与技能定义在 1.27 解析路径上的组合不兼容。
+
+### 已验证定位路径
+
+1. `STRIP_ALL_OBJDATA=1` 不崩 -> 核心矛盾在对象数据层。
+2. `KEEP_OBJDATA=w3u` 与 `KEEP_OBJDATA=w3a` 各自不崩。
+3. `KEEP_OBJDATA=w3u,w3a` 崩。
+4. section/slice 二分后，定向移除 `Ault/Aeib/Adec`，完整包通过。
+
+### 永久修复（正式链路）
+
+已将修复固化到 `wc3-ai-pipeline/build_multiplayer.sh`：
+
+- 默认环境变量：`RAWCODE_BLACKLIST=Ault,Aeib,Adec`
+- 作用阶段：仅 1.27 降级分支
+- 作用文件：`war3map.w3u`、`war3map.w3a`
+- 实施方式：调用 `tools/strip_rawcodes_v2.py` 在降级后进行字符串字段过滤
+
+### 禁止模式
+
+1. 不要把“手工回图删技能”作为长期主方案。
+2. 不要在未验证对象数据组合前直接扩大改动面。
+3. 不要跳过日志核对（必须确认构建日志打印 `RAWCODE_BLACKLIST`）。
+
+### 回归检查清单
+
+- [ ] Reforged 包可正常加载（不受黑名单策略影响）
+- [ ] 1.27 包可正常加载
+- [ ] 构建日志出现 `RAWCODE_BLACKLIST: Ault,Aeib,Adec`
+- [ ] 日志出现 `[DG] Apply RAWCODE_BLACKLIST=... to w3u/w3a`
+- [ ] 新底座版本进入流水线后仍可复现上述结果
