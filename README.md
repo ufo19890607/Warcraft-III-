@@ -965,3 +965,40 @@ bash build_127_hero_limit.sh
 ### 回迁时建议核对的 POC 提交
 
 `3ec4a0d, 83d74c4, ae9f2ea, 628db17, 7468cfd, c73eaed, db6405c, 637d286, 8181501, fb22492, e8f3352, f20f753, 5ae21e6`
+
+## 2026-07-28 Decisive-Legion 1.27 崩溃闭环（对象数据交叉引用）
+
+### 结论（已实测通过）
+
+- `Decisive-Legion.w3x` 的 1.27 崩溃根因不在注入主链（AI / Draft / Multiboard / nmrk），而在对象数据降级后的交叉引用。
+- 关键风险 rawcode：`Ault`、`Aeib`、`Adec`（出现在单位/技能字符串字段组合中）。
+- 通过包：`Decisive-Legion-noAultAeib-full-1.27.w3x`（用户实测通过）。
+
+### 定位过程（高信号）
+
+1. 零注入 baseline 仍崩 -> 排除注入器主链。
+2. 文件级验证：`only w3u`、`only w3a` 单独均可过；`w3u + w3a` 组合崩。
+3. section 级验证：锁定到 `w3u sec0 + w3a sec0` 组合风险。
+4. slice 级缩小后，定向剔除 `Ault/Aeib/Adec`，完整包恢复可加载。
+
+### 永久策略（已固化到正式多人出包脚本）
+
+在 `wc3-ai-pipeline/build_multiplayer.sh` 的 1.27 分支中默认启用：
+
+```bash
+RAWCODE_BLACKLIST=Ault,Aeib,Adec
+```
+
+并在对象数据降级后对 `war3map.w3u` / `war3map.w3a` 执行过滤。
+
+### 运维约定
+
+- Reforged 包保持原逻辑，不做该黑名单过滤。
+- 1.27 包默认开启过滤；如需诊断可显式覆盖：
+
+```bash
+RAWCODE_BLACKLIST="" ./wc3-ai-pipeline/build_multiplayer.sh <input.w3x> <out-prefix>
+```
+
+- 若后续底座继续迭代，优先通过流水线修复，不依赖手工回图删技能。
+- 每次实质源码修改后立即英文 commit，避免不可复现状态堆积。
