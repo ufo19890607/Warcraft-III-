@@ -1002,3 +1002,21 @@ RAWCODE_BLACKLIST="" ./wc3-ai-pipeline/build_multiplayer.sh <input.w3x> <out-pre
 
 - 若后续底座继续迭代，优先通过流水线修复，不依赖手工回图删技能。
 - 每次实质源码修改后立即英文 commit，避免不可复现状态堆积。
+
+## 多人地图 (Decisive: Legion) 构建经验
+
+### w3t numCustomObjects 尾部字段 (2026-07-29)
+
+**问题**：多人地图 `Decisive-Legion` 在 1.27 引擎加载时崩溃，报错 `Object: CustomObject (.?AUCustomObject@@)`。
+
+**根因**：`patch_w3t_goldzero.py` 的 `rebuild_w3t()` 函数在写入所有 entry 后，漏写了 w3t 文件末尾必需的 `numCustomObjects` 字段（4字节 int32 = 0）。引擎读完 entry 列表后继续读取该字段时文件已结束，导致内存越界崩溃。
+
+**调试方法**：
+1. 二分隔离：纯降级 w3t（73条）不崩，goldzero 后 w3t（108条）崩
+2. 逐条检查新增 35 条 entry 的 rawcode/igol/end_marker 格式均正确
+3. 精确计算字节数发现差异：底座有 4 字节 trailing，goldzero 版没有
+4. 确认底座 trailing = `numCustomObjects = 0`
+
+**修复**：在 `rebuild_w3t()` 的 `return bytes(buf)` 前追加 `buf.extend(struct.pack('<i', 0))`。
+
+**教训**：WC3 二进制文件格式经常有隐含的尾部字段，重建时必须完整保留所有 section。
