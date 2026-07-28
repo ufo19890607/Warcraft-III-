@@ -1107,3 +1107,35 @@ Trig_Computer2Combat_AI_Func002001002 to exclude Blademaster
 - [ ] 构建日志出现 `RAWCODE_BLACKLIST: Ault,Aeib,Adec`
 - [ ] 日志出现 `[DG] Apply RAWCODE_BLACKLIST=... to w3u/w3a`
 - [ ] 新底座版本进入流水线后仍可复现上述结果
+
+
+---
+
+## 坑 23：rebuild_w3t 漏写 numCustomObjects 尾部字段 → CustomObject 崩溃
+
+**现象**：1.27 地图加载时崩溃，报错 Object: CustomObject (.?AUCustomObject@@)。
+
+**根因**：
+- WC3 w3t 文件结构：[8B header: version+count] [N entries] [4B: numCustomObjects=0]
+- patch_w3t_goldzero.py 的 rebuild_w3t() 写入 108 条 entry 后直接 return bytes(buf)
+- **漏写了末尾 4 字节 numCustomObjects = 0**
+- 引擎读完所有 entry 后继续读这 4 字节，文件已结束 → 内存越界 → 崩溃
+
+**调试过程**：
+1. 二分隔离：底座 73 条 w3t 不崩，goldzero 后 108 条崩
+2. 检查新增 35 条 entry 内容（rawcode 小写正确、igol=0 正确、end_marker 格式正确）
+3. 精确计算字节数：底座 8+2203+4(trailing)=2215，goldzero 8+3183+0(trailing)=3191
+4. 底座有 4 字节 trailing（numCustomObjects=0），goldzero 没有
+
+**修复**：
+```python
+# rebuild_w3t() 末尾，return 前追加：
+buf.extend(struct.pack('<i', 0))  # numCustomObjects = 0
+```
+
+**教训**：
+- w3t 文件不是只有 entry 列表，末尾还有 numCustomObjects（int32）段
+- 任何重建 w3t 的代码都必须写这个尾部字段
+- 字节数精确对比是定位此类问题的有效手段
+
+**验证**：修复后 w3t 从 3191 → 3195 bytes，地图正常加载。
