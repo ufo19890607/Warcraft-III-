@@ -1020,3 +1020,33 @@ RAWCODE_BLACKLIST="" ./wc3-ai-pipeline/build_multiplayer.sh <input.w3x> <out-pre
 **修复**：在 `rebuild_w3t()` 的 `return bytes(buf)` 前追加 `buf.extend(struct.pack('<i', 0))`。
 
 **教训**：WC3 二进制文件格式经常有隐含的尾部字段，重建时必须完整保留所有 section。
+
+## 2026-08-01~2026-08-02 修复归档（投稿前）
+
+### 本轮关键修复
+- NMRK 库存链路稳定化：完成槽位硬重置、无效道具过滤、比例修正与调试链路修复。
+  - 比例固定：tier12/tier3/tier4/tier5/tier6 = 5/2/2/1/1
+  - 无效道具防护：过滤 GetObjectName(itemId) == Default string
+  - 分层明细打印：仅在 udg_aiml_DebugMode 为 true 时输出
+- 1.27 选图显示修复：地图列表名称与推荐人数修正为投稿可读状态。
+  - HM3W 头名称固定为 Decisive-Legion
+  - war3map.w3i 推荐人数固定为 2
+- 1.27 底座命名标准化：
+  - base-1.27/base-1.27.w3x -> base-1.27/base-Decisive-Legion-1.27.w3x
+  - 构建脚本引用已全量替换，避免路径漂移
+- 人口上限配置化：新增 wc3-ai-pipeline/population_cap.conf，默认 FOOD_CAP=50
+- Multiboard 图标/名称修复收敛：修正 Steam Tank 实际 rawcode hrtt 映射与英文显示名
+
+### 关键提交（POC）
+- 3fa405f Gate NMRK tier logs behind debug mode
+- a46b47b Add configurable draft food cap and set default to 50
+- 5e1fcd7 Rename 1.27 base map file and update script references
+- 1d3c759 Set base 1.27 HM3W name to Decisive-Legion
+- f9222d2 Fix treasure rawcode and set 1.27 map name
+- 8d72ee0 / 0276f00 NMRK helper order + invalid item filter
+- de280da / 4078020 / 2b9c45c NMRK 打印、debug触发、比例调整
+
+### 投稿前检查建议
+- 默认关闭 debug，避免普通局出现调试刷屏
+- 只使用 base-reforged/Decisive-Legion.w3x 作为多人构建输入
+- 提交前清理中间产物（如 __pycache__、临时解包目录）
