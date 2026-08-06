@@ -1183,3 +1183,29 @@ buf.extend(struct.pack('<i', 0))  # numCustomObjects = 0
 
 ### 本段对应提交
 - 3fa405f, a46b47b, 5e1fcd7, 1d3c759, f9222d2, 8d72ee0, 0276f00, de280da, 4078020, 2b9c45c
+
+
+---
+
+## Pit 34: Ensnare buff rawcode is Bena (not Bens/Bene/Ensnare guesses)
+
+**Found**: 2026-08-07
+
+**Symptom**: Same-priority preference was designed as Ensnared > Slowed > Purged, but real matches did not prioritize the expected target. Debug score logs and final pick looked inconsistent.
+
+**Root cause**:
+- Custom map ensnare buff rawcode is **Bena**, not previously guessed IDs.
+- Candidate-score logs from different ticks mixed together, creating a false impression that scoring conflicted with final target.
+
+**Fix**:
+- Set ensnared_buffs to [Bena] in aiml_target_priority.py.
+- Keep ensnared_max_distance = 800.0 as hard gate for ensnare preference.
+- Remove noisy per-candidate logs; keep only final pick summary in debug mode.
+
+**Final debug output policy**:
+- Only print under -debug.
+- Only keep [SALVO-PICK].
+- Include target unit name and status flags: Ensnared=Yes/No, Slowed=Yes/No, Purged=Yes/No.
+
+**Lesson**:
+Always confirm buff rawcodes with runtime scan on this custom map; never assume standard IDs or name-derived abbreviations.
