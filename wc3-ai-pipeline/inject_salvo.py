@@ -159,6 +159,23 @@ def build_priority_pick_functions():
     purged_cond = _cond_for_buffs("u", STATUS_POLICY['purged_buffs'])
     ensnared_max_d2 = STATUS_POLICY['ensnared_max_distance_sq']
 
+    debug_buff_ids = []
+    debug_buff_ids.extend(STATUS_POLICY['ensnared_buffs'])
+    debug_buff_ids.extend(STATUS_POLICY['slowed_buffs'])
+    debug_buff_ids.extend(STATUS_POLICY['purged_buffs'])
+
+    seen = set()
+    debug_buff_ids_unique = []
+    for bid in debug_buff_ids:
+        if bid in seen:
+            continue
+        seen.add(bid)
+        debug_buff_ids_unique.append(bid)
+
+    debug_suffix = ""
+    for bid in debug_buff_ids_unique:
+        debug_suffix += ' + " ' + bid + '=" + I2S(GetUnitAbilityLevel(u, \'{}\'))'.format(bid)
+
     lines = []
     lines.append("function Trig_AIML_HasBlademaster takes nothing returns boolean")
     lines.append("    local group g = CreateGroup()")
@@ -206,6 +223,27 @@ def build_priority_pick_functions():
     lines.append("    return 0")
     lines.append("endfunction")
     lines.append("")
+    lines.append("function Trig_AIML_SalvoDebugPriorityScore takes unit u, unit refTarget, integer score, integer ruleIdx returns nothing")
+    lines.append("    local real dx")
+    lines.append("    local real dy")
+    lines.append("    local integer refDist = -1")
+    lines.append("    if not udg_aiml_DebugMode then")
+    lines.append("        return")
+    lines.append("    endif")
+    lines.append("    if udg_RoundNo == 1 then")
+    lines.append("        return")
+    lines.append("    endif")
+    lines.append("    if u == null then")
+    lines.append("        return")
+    lines.append("    endif")
+    lines.append("    if refTarget != null then")
+    lines.append("        set dx = GetUnitX(u) - GetUnitX(refTarget)")
+    lines.append("        set dy = GetUnitY(u) - GetUnitY(refTarget)")
+    lines.append("        set refDist = R2I(SquareRoot(dx * dx + dy * dy))")
+    lines.append("    endif")
+    lines.append(f'    call DisplayTextToForce(GetPlayersAll(), "[SALVO-PRI] r=" + I2S(ruleIdx) + " type=" + I2S(GetUnitTypeId(u)) + " hp=" + I2S(R2I(GetUnitState(u, UNIT_STATE_LIFE))) + " refD=" + I2S(refDist) + " score=" + I2S(score){debug_suffix})')
+    lines.append("endfunction")
+    lines.append("")
     lines.append("function Trig_AIML_PickSalvoTargetByPriority takes nothing returns unit")
     lines.append("    local group g = CreateGroup()")
     lines.append("    local unit u")
@@ -239,6 +277,7 @@ def build_priority_pick_functions():
                 f"            if IsUnitType(u, UNIT_TYPE_HERO) and d2 < {rule['range_sq']:.1f} and hp < {rule['hp_threshold']:.1f} then"
             )
             lines.append(f"                set debuffScore = Trig_AIML_SalvoPriorityDebuffScore(u, priTarget_{idx})")
+            lines.append(f"                call Trig_AIML_SalvoDebugPriorityScore(u, priTarget_{idx}, debuffScore, {idx})")
             lines.append(
                 f"                if priTarget_{idx} == null or debuffScore > priDebuffScore_{idx} or (debuffScore == priDebuffScore_{idx} and hp < priHeroHp_{idx}) then"
             )
@@ -252,6 +291,7 @@ def build_priority_pick_functions():
                 f"            if d2 < {rule['range_sq']:.1f} and uid == '{rule['id']}' then"
             )
             lines.append(f"                set debuffScore = Trig_AIML_SalvoPriorityDebuffScore(u, priTarget_{idx})")
+            lines.append(f"                call Trig_AIML_SalvoDebugPriorityScore(u, priTarget_{idx}, debuffScore, {idx})")
             lines.append(
                 f"                if priTarget_{idx} == null or debuffScore > priDebuffScore_{idx} then"
             )
