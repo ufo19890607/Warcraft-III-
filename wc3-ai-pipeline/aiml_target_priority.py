@@ -56,7 +56,9 @@ ATTACK_PRIORITY = [
 ]
 
 SAME_PRIORITY_STATUS_POLICY = {
-    "ensnared_buffs": ["Bens"],
+    # Probe candidates for ensnare-style states (debug run).
+    # Keep multiple suspected rawcodes so one match can reveal the actual buff id.
+    "ensnared_buffs": ["Bens", "Bena", "Beng", "Benr", "Bent", "Aens", "Aena"],
     "slowed_buffs": ["Bslo", "Bfro"],
     "purged_buffs": ["Bprg"],
     "ensnared_max_distance": 800.0,
