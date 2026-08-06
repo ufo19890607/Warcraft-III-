@@ -10,6 +10,52 @@ usage: inject_salvo.py <input.j> <output.j>
 import sys
 import re
 from ai_config import TICK_SALVO
+
+DEFAULT_TARGET_PRIORITY = ["ubsp", "uobs", "uban", "ucry", "ugho"]
+DEFAULT_HERO_SCAN_RANGE_SQ = 4000000.0
+DEFAULT_HERO_HP_THRESHOLD = 300.0
+DEFAULT_UNIT_SCAN_RANGE_SQ = 640000.0
+
+def normalize_unit_id(raw_id):
+    if not isinstance(raw_id, str):
+        return None
+    unit_id = raw_id.strip().strip("'").strip('\"')
+    if len(unit_id) != 4:
+        return None
+    return unit_id
+
+def load_target_priority_config():
+    try:
+        from aiml_target_priority import (
+            HERO_HP_THRESHOLD as cfg_hero_hp_threshold,
+            HERO_SCAN_RANGE_SQ as cfg_hero_scan_range_sq,
+            UNIT_SCAN_RANGE_SQ as cfg_unit_scan_range_sq,
+            get_target_id_list,
+        )
+
+        ids = []
+        for raw_id in get_target_id_list():
+            unit_id = normalize_unit_id(raw_id)
+            if unit_id is not None and unit_id not in ids:
+                ids.append(unit_id)
+        if not ids:
+            ids = DEFAULT_TARGET_PRIORITY[:]
+
+        hero_scan_range_sq = float(cfg_hero_scan_range_sq)
+        hero_hp_threshold = float(cfg_hero_hp_threshold)
+        unit_scan_range_sq = float(cfg_unit_scan_range_sq)
+
+        return ids, hero_scan_range_sq, hero_hp_threshold, unit_scan_range_sq
+    except Exception:
+        return (
+            DEFAULT_TARGET_PRIORITY[:],
+            DEFAULT_HERO_SCAN_RANGE_SQ,
+            DEFAULT_HERO_HP_THRESHOLD,
+            DEFAULT_UNIT_SCAN_RANGE_SQ,
+        )
+
+TARGET_PRIORITY_IDS, HERO_SCAN_RANGE_SQ, HERO_HP_THRESHOLD, UNIT_SCAN_RANGE_SQ = load_target_priority_config()
+
 # ---- Whitelist ----
 RANGED_TROOPS = [
     # Human
@@ -53,6 +99,81 @@ def build_is_ranged_troop():
     body.append("    return ok")
     body.append("endfunction")
     return "\n".join(body)
+
+def build_priority_pick_functions():
+    lines = []
+    lines.append("function Trig_AIML_HasBlademaster takes nothing returns boolean")
+    lines.append("    local group g = CreateGroup()")
+    lines.append("    local unit u")
+    lines.append("    call GroupEnumUnitsOfPlayer(g, udg_aiml_SalvoOwnerPlayer, null)")
+    lines.append("    loop")
+    lines.append("        set u = FirstOfGroup(g)")
+    lines.append("        exitwhen u == null")
+    lines.append("        if not IsUnitDeadBJ(u) and GetUnitTypeId(u) == 'Obla' then")
+    lines.append("            call DestroyGroup(g)")
+    lines.append("            set g = null")
+    lines.append("            return true")
+    lines.append("        endif")
+    lines.append("        call GroupRemoveUnit(g, u)")
+    lines.append("    endloop")
+    lines.append("    call DestroyGroup(g)")
+    lines.append("    set g = null")
+    lines.append("    return false")
+    lines.append("endfunction")
+    lines.append("")
+    lines.append("function Trig_AIML_PickSalvoTargetByPriority takes nothing returns unit")
+    lines.append("    local group g = CreateGroup()")
+    lines.append("    local unit u")
+    lines.append("    local real dx")
+    lines.append("    local real dy")
+    lines.append("    local real d2")
+    lines.append("    local real hp")
+    lines.append("    local real heroHp = 999999.0")
+    lines.append("    local unit heroTarget = null")
+    for idx, _ in enumerate(TARGET_PRIORITY_IDS, start=1):
+        lines.append(f"    local unit priTarget_{idx} = null")
+    lines.append("    local integer uid")
+    lines.append("    call GroupEnumUnitsOfPlayer(g, udg_aiml_SalvoEnemyPlayer, Filter(function Trig_AIML_IsValidSalvoTarget))")
+    lines.append("    loop")
+    lines.append("        set u = FirstOfGroup(g)")
+    lines.append("        exitwhen u == null")
+    lines.append("        if not IsUnitDeadBJ(u) and GetUnitAbilityLevel(u, 'Bvul') == 0 then")
+    lines.append("            set dx = GetUnitX(u) - udg_aiml_SalvoCentroidX")
+    lines.append("            set dy = GetUnitY(u) - udg_aiml_SalvoCentroidY")
+    lines.append("            set d2 = dx * dx + dy * dy")
+    lines.append(f"            if IsUnitType(u, UNIT_TYPE_HERO) and d2 < {HERO_SCAN_RANGE_SQ:.1f} then")
+    lines.append("                set hp = GetUnitState(u, UNIT_STATE_LIFE)")
+    lines.append(f"                if hp < {HERO_HP_THRESHOLD:.1f} and hp < heroHp then")
+    lines.append("                    set heroHp = hp")
+    lines.append("                    set heroTarget = u")
+    lines.append("                endif")
+    lines.append("            endif")
+    lines.append(f"            if d2 < {UNIT_SCAN_RANGE_SQ:.1f} then")
+    lines.append("                set uid = GetUnitTypeId(u)")
+    first = True
+    for idx, unit_id in enumerate(TARGET_PRIORITY_IDS, start=1):
+        kw = "if" if first else "elseif"
+        lines.append(f"                {kw} uid == '{unit_id}' and priTarget_{idx} == null then")
+        lines.append(f"                    set priTarget_{idx} = u")
+        first = False
+    lines.append("                endif")
+    lines.append("            endif")
+    lines.append("        endif")
+    lines.append("        call GroupRemoveUnit(g, u)")
+    lines.append("    endloop")
+    lines.append("    call DestroyGroup(g)")
+    lines.append("    set g = null")
+    lines.append("    if heroTarget != null then")
+    lines.append("        return heroTarget")
+    lines.append("    endif")
+    for idx, _ in enumerate(TARGET_PRIORITY_IDS, start=1):
+        lines.append(f"    if priTarget_{idx} != null then")
+        lines.append(f"        return priTarget_{idx}")
+        lines.append("    endif")
+    lines.append("    return Trig_AIML_PickSalvoTarget()")
+    lines.append("endfunction")
+    return "\n".join(lines)
+
 SALVO_GLOBALS = """    // [AIML-SALVO] state (V18, custom whitelist)
     unit    udg_aiml_FocusTarget1 = null
     unit    udg_aiml_FocusTarget2 = null
@@ -218,6 +339,7 @@ function Trig_AIML_PickSalvoTarget takes nothing returns unit
     endif
     return udg_aiml_SalvoPicked
 endfunction
+__PRIORITY_PICK_FUNCTIONS__
 function Trig_AIML_IssueAttackCB takes nothing returns nothing
     local unit u = GetEnumUnit()
     local unit target
@@ -285,6 +407,7 @@ function Trig_AIML_SalvoForPlayer takes player p, player ep, integer focusSlot r
     local real cdx
     local real cdy
     local real bmDistSq
+    local boolean hasBm
     set udg_aiml_SalvoOwnerPlayer = p
     set udg_aiml_SalvoEnemyPlayer = ep
     call Trig_AIML_RebuildGroupArmy()
@@ -305,25 +428,32 @@ function Trig_AIML_SalvoForPlayer takes player p, player ep, integer focusSlot r
     if CountUnitsInGroup(udg_aiml_SalvoEnemyG) == 0 then
         return
     endif
-    // [V49/V50] if Blademaster is in DASH/STRIKE, follow its target;
-    // BUT only if BM target is within 800yd of army centroid (anti-kite)
-    if udg_bm_Target1 != null and not IsUnitDeadBJ(udg_bm_Target1) and GetOwningPlayer(udg_bm_Target1) == ep then
-        set bmtx = GetUnitX(udg_bm_Target1)
-        set bmty = GetUnitY(udg_bm_Target1)
-        set cdx = bmtx - udg_aiml_SalvoCentroidX
-        set cdy = bmty - udg_aiml_SalvoCentroidY
-        set bmDistSq = cdx * cdx + cdy * cdy
-        if bmDistSq < 640000.0 then
-            set picked = udg_bm_Target1
-        else
-            // BM target too far from army centroid (>800yd), don't follow - pick nearest front
-            if udg_aiml_DebugMode and udg_RoundNo != 1 then
-                call DisplayTextToForce(GetPlayersAll(), "[SALVO] BM target too far (" + I2S(R2I(SquareRoot(bmDistSq))) + "yd), anti-kite -> nearest front")
+    // If Blademaster exists, keep original Salvo logic.
+    // If there is no Blademaster, use configured priority targeting.
+    set hasBm = Trig_AIML_HasBlademaster()
+    if hasBm then
+        // [V49/V50] if Blademaster is in DASH/STRIKE, follow its target;
+        // BUT only if BM target is within 800yd of army centroid (anti-kite)
+        if udg_bm_Target1 != null and not IsUnitDeadBJ(udg_bm_Target1) and GetOwningPlayer(udg_bm_Target1) == ep then
+            set bmtx = GetUnitX(udg_bm_Target1)
+            set bmty = GetUnitY(udg_bm_Target1)
+            set cdx = bmtx - udg_aiml_SalvoCentroidX
+            set cdy = bmty - udg_aiml_SalvoCentroidY
+            set bmDistSq = cdx * cdx + cdy * cdy
+            if bmDistSq < 640000.0 then
+                set picked = udg_bm_Target1
+            else
+                // BM target too far from army centroid (>800yd), don't follow - pick nearest front
+                if udg_aiml_DebugMode and udg_RoundNo != 1 then
+                    call DisplayTextToForce(GetPlayersAll(), "[SALVO] BM target too far (" + I2S(R2I(SquareRoot(bmDistSq))) + "yd), anti-kite -> nearest front")
+                endif
+                set picked = Trig_AIML_PickSalvoTarget()
             endif
+        else
             set picked = Trig_AIML_PickSalvoTarget()
         endif
     else
-        set picked = Trig_AIML_PickSalvoTarget()
+        set picked = Trig_AIML_PickSalvoTargetByPriority()
     endif
     if picked == null then
         return
@@ -380,6 +510,7 @@ def inject(in_path, out_path):
     funcs = SALVO_FUNCTIONS_TEMPLATE.replace(
         "__IS_RANGED_TROOP_PLACEHOLDER__", build_is_ranged_troop()
     )
+    funcs = funcs.replace("__PRIORITY_PICK_FUNCTIONS__", build_priority_pick_functions())
     funcs = funcs.replace("__TICK_SALVO__", f"{TICK_SALVO:.2f}")
     funcs = funcs.replace("\n", nl)
     src = src[:idx_after] + funcs + src[idx_after:]
