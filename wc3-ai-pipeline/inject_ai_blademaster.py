@@ -34,68 +34,140 @@ import sys
 import re
 
 
-DEFAULT_ATTACK_PRIORITY_RULES = [
-    {"type": "hero_low_hp", "hp_threshold": 300.0, "range_sq": 4000000.0},
-    {"type": "unit", "id": "ubsp", "range_sq": 640000.0},
-    {"type": "unit", "id": "uobs", "range_sq": 640000.0},
-    {"type": "unit", "id": "uban", "range_sq": 640000.0},
-    {"type": "unit", "id": "ucry", "range_sq": 640000.0},
-    {"type": "unit", "id": "ugho", "range_sq": 640000.0},
-]
-
 def normalize_unit_id(raw_id):
     if not isinstance(raw_id, str):
         return None
-    unit_id = raw_id.strip().strip("'").strip('"')
+    unit_id = raw_id.strip().strip("'").strip('\"')
     if len(unit_id) != 4:
         return None
     return unit_id
 
+
 def load_attack_priority_rules():
-    rules = []
     try:
         from aiml_target_priority import get_attack_priority_rules
-        raw_rules = get_attack_priority_rules()
-    except Exception:
-        raw_rules = []
+    except Exception as exc:
+        raise RuntimeError('cannot import get_attack_priority_rules from aiml_target_priority.py') from exc
 
-    for raw in raw_rules:
+    raw_rules = get_attack_priority_rules()
+    if not isinstance(raw_rules, list) or len(raw_rules) == 0:
+        raise RuntimeError('attack priority config is empty')
+
+    rules = []
+    for idx, raw in enumerate(raw_rules, start=1):
         if not isinstance(raw, dict):
-            continue
-        rule_type = str(raw.get("type", "")).strip().lower()
-        if rule_type == "hero_low_hp":
-            try:
-                hp_threshold = float(raw.get("hp_threshold", 300.0))
-                range_sq = float(raw.get("range_sq", 4000000.0))
-            except Exception:
-                continue
-            rules.append({
-                "type": "hero_low_hp",
-                "hp_threshold": hp_threshold,
-                "range_sq": range_sq,
-            })
-        elif rule_type == "unit":
-            unit_id = normalize_unit_id(raw.get("id"))
-            if unit_id is None:
-                continue
-            try:
-                range_sq = float(raw.get("range_sq", 640000.0))
-            except Exception:
-                range_sq = 640000.0
-            rules.append({
-                "type": "unit",
-                "id": unit_id,
-                "range_sq": range_sq,
-            })
+            raise ValueError(f'invalid rule at index {idx}: must be dict')
 
-    if not rules:
-        rules = [rule.copy() for rule in DEFAULT_ATTACK_PRIORITY_RULES]
+        rule_type = str(raw.get('type', '')).strip().lower()
+        if rule_type == 'hero_low_hp':
+            if 'hp_threshold' not in raw or 'range_sq' not in raw:
+                raise ValueError(f'invalid hero_low_hp rule at index {idx}: hp_threshold/range_sq required')
+            hp_threshold = float(raw['hp_threshold'])
+            range_sq = float(raw['range_sq'])
+            if range_sq <= 0:
+                raise ValueError(f'invalid hero_low_hp rule at index {idx}: range_sq must be > 0')
+            rules.append({
+                'type': 'hero_low_hp',
+                'hp_threshold': hp_threshold,
+                'range_sq': range_sq,
+            })
+        elif rule_type == 'unit':
+            if 'id' not in raw or 'range_sq' not in raw:
+                raise ValueError(f'invalid unit rule at index {idx}: id/range_sq required')
+            unit_id = normalize_unit_id(raw['id'])
+            if unit_id is None:
+                raise ValueError(f'invalid unit rule at index {idx}: id must be 4-char rawcode')
+            range_sq = float(raw['range_sq'])
+            if range_sq <= 0:
+                raise ValueError(f'invalid unit rule at index {idx}: range_sq must be > 0')
+            rules.append({
+                'type': 'unit',
+                'id': unit_id,
+                'range_sq': range_sq,
+            })
+        else:
+            raise ValueError(f'unsupported rule type at index {idx}: {rule_type}')
+
     return rules
 
+
+def load_same_priority_status_policy():
+    try:
+        from aiml_target_priority import get_same_priority_status_policy
+    except Exception as exc:
+        raise RuntimeError('cannot import get_same_priority_status_policy from aiml_target_priority.py') from exc
+
+    raw = get_same_priority_status_policy()
+    if not isinstance(raw, dict):
+        raise RuntimeError('same priority status policy must be dict')
+
+    def _norm_buff_ids(key):
+        vals = raw.get(key)
+        if not isinstance(vals, list) or len(vals) == 0:
+            raise RuntimeError(f'status policy {key} must be non-empty list')
+        out = []
+        for i, v in enumerate(vals, start=1):
+            if not isinstance(v, str):
+                raise RuntimeError(f'status policy {key}[{i}] must be string')
+            bid = v.strip().strip("'").strip('"')
+            if len(bid) != 4:
+                raise RuntimeError(f'status policy {key}[{i}] must be 4-char rawcode')
+            out.append(bid)
+        return out
+
+    ensnared_max_distance = float(raw.get('ensnared_max_distance', 800.0))
+    if ensnared_max_distance <= 0:
+        raise RuntimeError('status policy ensnared_max_distance must be > 0')
+
+    return {
+        'ensnared_buffs': _norm_buff_ids('ensnared_buffs'),
+        'slowed_buffs': _norm_buff_ids('slowed_buffs'),
+        'purged_buffs': _norm_buff_ids('purged_buffs'),
+        'ensnared_max_distance': ensnared_max_distance,
+        'ensnared_max_distance_sq': ensnared_max_distance * ensnared_max_distance,
+    }
+
+
 ATTACK_PRIORITY_RULES = load_attack_priority_rules()
+STATUS_POLICY = load_same_priority_status_policy()
 
 def build_bm_hunt_function():
+    def _cond_for_buffs(var_name, buff_ids):
+        return " or ".join([f"GetUnitAbilityLevel({var_name}, '{bid}') > 0" for bid in buff_ids])
+
+    ensnared_cond = _cond_for_buffs("u", STATUS_POLICY['ensnared_buffs'])
+    slowed_cond = _cond_for_buffs("u", STATUS_POLICY['slowed_buffs'])
+    purged_cond = _cond_for_buffs("u", STATUS_POLICY['purged_buffs'])
+    ensnared_max_d2 = STATUS_POLICY['ensnared_max_distance_sq']
+
     lines = []
+    lines.append("function Trig_AIML_BMPriorityDebuffScore takes unit u, unit refTarget returns integer")
+    lines.append("    local real dx")
+    lines.append("    local real dy")
+    lines.append("    local real d2")
+    lines.append("    if u == null then")
+    lines.append("        return 0")
+    lines.append("    endif")
+    lines.append(f"    if {ensnared_cond} then")
+    lines.append("        if refTarget == null then")
+    lines.append("            return 3")
+    lines.append("        endif")
+    lines.append("        set dx = GetUnitX(u) - GetUnitX(refTarget)")
+    lines.append("        set dy = GetUnitY(u) - GetUnitY(refTarget)")
+    lines.append("        set d2 = dx * dx + dy * dy")
+    lines.append(f"        if d2 <= {ensnared_max_d2:.1f} then")
+    lines.append("            return 3")
+    lines.append("        endif")
+    lines.append("    endif")
+    lines.append(f"    if {slowed_cond} then")
+    lines.append("        return 2")
+    lines.append("    endif")
+    lines.append(f"    if {purged_cond} then")
+    lines.append("        return 1")
+    lines.append("    endif")
+    lines.append("    return 0")
+    lines.append("endfunction")
+    lines.append("")
     lines.append("function Trig_AIML_BM_FindHuntTarget takes unit bm, player enemyP returns unit")
     lines.append("    local group g = CreateGroup()")
     lines.append("    local unit u")
@@ -106,9 +178,11 @@ def build_bm_hunt_function():
     lines.append("    local real d2")
     lines.append("    local integer uid")
     lines.append("    local real hp")
+    lines.append("    local integer debuffScore")
 
     for idx, rule in enumerate(ATTACK_PRIORITY_RULES, start=1):
         lines.append(f"    local unit priTarget_{idx} = null")
+        lines.append(f"    local integer priDebuffScore_{idx} = -1")
         if rule["type"] == "hero_low_hp":
             lines.append(f"    local real priHeroHp_{idx} = 999999.0")
 
@@ -126,16 +200,28 @@ def build_bm_hunt_function():
     for idx, rule in enumerate(ATTACK_PRIORITY_RULES, start=1):
         if rule["type"] == "hero_low_hp":
             lines.append(
-                f"            if IsUnitType(u, UNIT_TYPE_HERO) and d2 < {rule['range_sq']:.1f} and hp < {rule['hp_threshold']:.1f} and hp < priHeroHp_{idx} then"
+                f"            if IsUnitType(u, UNIT_TYPE_HERO) and d2 < {rule['range_sq']:.1f} and hp < {rule['hp_threshold']:.1f} then"
             )
-            lines.append(f"                set priHeroHp_{idx} = hp")
-            lines.append(f"                set priTarget_{idx} = u")
+            lines.append(f"                set debuffScore = Trig_AIML_BMPriorityDebuffScore(u, priTarget_{idx})")
+            lines.append(
+                f"                if priTarget_{idx} == null or debuffScore > priDebuffScore_{idx} or (debuffScore == priDebuffScore_{idx} and hp < priHeroHp_{idx}) then"
+            )
+            lines.append(f"                    set priHeroHp_{idx} = hp")
+            lines.append(f"                    set priDebuffScore_{idx} = debuffScore")
+            lines.append(f"                    set priTarget_{idx} = u")
+            lines.append("                endif")
             lines.append("            endif")
         else:
             lines.append(
-                f"            if d2 < {rule['range_sq']:.1f} and uid == '{rule['id']}' and priTarget_{idx} == null then"
+                f"            if d2 < {rule['range_sq']:.1f} and uid == '{rule['id']}' then"
             )
-            lines.append(f"                set priTarget_{idx} = u")
+            lines.append(f"                set debuffScore = Trig_AIML_BMPriorityDebuffScore(u, priTarget_{idx})")
+            lines.append(
+                f"                if priTarget_{idx} == null or debuffScore > priDebuffScore_{idx} then"
+            )
+            lines.append(f"                    set priDebuffScore_{idx} = debuffScore")
+            lines.append(f"                    set priTarget_{idx} = u")
+            lines.append("                endif")
             lines.append("            endif")
 
     lines.append("        endif")
@@ -152,6 +238,7 @@ def build_bm_hunt_function():
     lines.append("    return null")
     lines.append("endfunction")
     return "\n".join(lines)
+
 
 def render_bm_functions():
     hunt_function = build_bm_hunt_function()
