@@ -68,6 +68,44 @@ def load_attack_priority_rules():
 
 ATTACK_PRIORITY_RULES = load_attack_priority_rules()
 
+def load_same_priority_status_policy():
+    try:
+        from aiml_target_priority import get_same_priority_status_policy
+    except Exception as exc:
+        raise RuntimeError('cannot import get_same_priority_status_policy from aiml_target_priority.py') from exc
+
+    raw = get_same_priority_status_policy()
+    if not isinstance(raw, dict):
+        raise RuntimeError('same priority status policy must be dict')
+
+    def _norm_buff_ids(key):
+        vals = raw.get(key)
+        if not isinstance(vals, list) or len(vals) == 0:
+            raise RuntimeError(f'status policy {key} must be non-empty list')
+        out = []
+        for i, v in enumerate(vals, start=1):
+            if not isinstance(v, str):
+                raise RuntimeError(f'status policy {key}[{i}] must be string')
+            bid = v.strip().strip("'").strip('"')
+            if len(bid) != 4:
+                raise RuntimeError(f'status policy {key}[{i}] must be 4-char rawcode')
+            out.append(bid)
+        return out
+
+    ensnared_max_distance = float(raw.get('ensnared_max_distance', 800.0))
+    if ensnared_max_distance <= 0:
+        raise RuntimeError('status policy ensnared_max_distance must be > 0')
+
+    return {
+        'ensnared_buffs': _norm_buff_ids('ensnared_buffs'),
+        'slowed_buffs': _norm_buff_ids('slowed_buffs'),
+        'purged_buffs': _norm_buff_ids('purged_buffs'),
+        'ensnared_max_distance': ensnared_max_distance,
+        'ensnared_max_distance_sq': ensnared_max_distance * ensnared_max_distance,
+    }
+
+STATUS_POLICY = load_same_priority_status_policy()
+
 # ---- Whitelist ----
 RANGED_TROOPS = [
     # Human
@@ -113,6 +151,14 @@ def build_is_ranged_troop():
     return "\n".join(body)
 
 def build_priority_pick_functions():
+    def _cond_for_buffs(var_name, buff_ids):
+        return " or ".join([f"GetUnitAbilityLevel({var_name}, '{bid}') > 0" for bid in buff_ids])
+
+    ensnared_cond = _cond_for_buffs("u", STATUS_POLICY['ensnared_buffs'])
+    slowed_cond = _cond_for_buffs("u", STATUS_POLICY['slowed_buffs'])
+    purged_cond = _cond_for_buffs("u", STATUS_POLICY['purged_buffs'])
+    ensnared_max_d2 = STATUS_POLICY['ensnared_max_distance_sq']
+
     lines = []
     lines.append("function Trig_AIML_HasBlademaster takes nothing returns boolean")
     lines.append("    local group g = CreateGroup()")
@@ -133,6 +179,33 @@ def build_priority_pick_functions():
     lines.append("    return false")
     lines.append("endfunction")
     lines.append("")
+    lines.append("function Trig_AIML_SalvoPriorityDebuffScore takes unit u, unit refTarget returns integer")
+    lines.append("    local real dx")
+    lines.append("    local real dy")
+    lines.append("    local real d2")
+    lines.append("    if u == null then")
+    lines.append("        return 0")
+    lines.append("    endif")
+    lines.append(f"    if {ensnared_cond} then")
+    lines.append("        if refTarget == null then")
+    lines.append("            return 3")
+    lines.append("        endif")
+    lines.append("        set dx = GetUnitX(u) - GetUnitX(refTarget)")
+    lines.append("        set dy = GetUnitY(u) - GetUnitY(refTarget)")
+    lines.append("        set d2 = dx * dx + dy * dy")
+    lines.append(f"        if d2 <= {ensnared_max_d2:.1f} then")
+    lines.append("            return 3")
+    lines.append("        endif")
+    lines.append("    endif")
+    lines.append(f"    if {slowed_cond} then")
+    lines.append("        return 2")
+    lines.append("    endif")
+    lines.append(f"    if {purged_cond} then")
+    lines.append("        return 1")
+    lines.append("    endif")
+    lines.append("    return 0")
+    lines.append("endfunction")
+    lines.append("")
     lines.append("function Trig_AIML_PickSalvoTargetByPriority takes nothing returns unit")
     lines.append("    local group g = CreateGroup()")
     lines.append("    local unit u")
@@ -141,9 +214,11 @@ def build_priority_pick_functions():
     lines.append("    local real d2")
     lines.append("    local real hp")
     lines.append("    local integer uid")
+    lines.append("    local integer debuffScore")
 
     for idx, rule in enumerate(ATTACK_PRIORITY_RULES, start=1):
         lines.append(f"    local unit priTarget_{idx} = null")
+        lines.append(f"    local integer priDebuffScore_{idx} = -1")
         if rule["type"] == "hero_low_hp":
             lines.append(f"    local real priHeroHp_{idx} = 999999.0")
 
@@ -161,16 +236,28 @@ def build_priority_pick_functions():
     for idx, rule in enumerate(ATTACK_PRIORITY_RULES, start=1):
         if rule["type"] == "hero_low_hp":
             lines.append(
-                f"            if IsUnitType(u, UNIT_TYPE_HERO) and d2 < {rule['range_sq']:.1f} and hp < {rule['hp_threshold']:.1f} and hp < priHeroHp_{idx} then"
+                f"            if IsUnitType(u, UNIT_TYPE_HERO) and d2 < {rule['range_sq']:.1f} and hp < {rule['hp_threshold']:.1f} then"
             )
-            lines.append(f"                set priHeroHp_{idx} = hp")
-            lines.append(f"                set priTarget_{idx} = u")
+            lines.append(f"                set debuffScore = Trig_AIML_SalvoPriorityDebuffScore(u, priTarget_{idx})")
+            lines.append(
+                f"                if priTarget_{idx} == null or debuffScore > priDebuffScore_{idx} or (debuffScore == priDebuffScore_{idx} and hp < priHeroHp_{idx}) then"
+            )
+            lines.append(f"                    set priHeroHp_{idx} = hp")
+            lines.append(f"                    set priDebuffScore_{idx} = debuffScore")
+            lines.append(f"                    set priTarget_{idx} = u")
+            lines.append("                endif")
             lines.append("            endif")
         else:
             lines.append(
-                f"            if d2 < {rule['range_sq']:.1f} and uid == '{rule['id']}' and priTarget_{idx} == null then"
+                f"            if d2 < {rule['range_sq']:.1f} and uid == '{rule['id']}' then"
             )
-            lines.append(f"                set priTarget_{idx} = u")
+            lines.append(f"                set debuffScore = Trig_AIML_SalvoPriorityDebuffScore(u, priTarget_{idx})")
+            lines.append(
+                f"                if priTarget_{idx} == null or debuffScore > priDebuffScore_{idx} then"
+            )
+            lines.append(f"                    set priDebuffScore_{idx} = debuffScore")
+            lines.append(f"                    set priTarget_{idx} = u")
+            lines.append("                endif")
             lines.append("            endif")
 
     lines.append("        endif")
@@ -187,6 +274,7 @@ def build_priority_pick_functions():
     lines.append("    return Trig_AIML_PickSalvoTarget()")
     lines.append("endfunction")
     return "\n".join(lines)
+
 
 SALVO_GLOBALS = """    // [AIML-SALVO] state (V18, custom whitelist)
     unit    udg_aiml_FocusTarget1 = null

@@ -55,6 +55,13 @@ ATTACK_PRIORITY = [
     },
 ]
 
+SAME_PRIORITY_STATUS_POLICY = {
+    "ensnared_buffs": ["Bens"],
+    "slowed_buffs": ["Bslo", "Bfro"],
+    "purged_buffs": ["Bprg"],
+    "ensnared_max_distance": 800.0,
+}
+
 
 def _normalize_unit_id(raw_id):
     if not isinstance(raw_id, str):
@@ -118,3 +125,44 @@ def get_target_name(key):
         if rule.get("type") == "unit" and rule.get("id") == key:
             return rule.get("name", key)
     return key
+
+
+
+def _normalize_buff_id(raw_id):
+    if not isinstance(raw_id, str):
+        return None
+    buff_id = raw_id.strip().strip("'").strip('"')
+    if len(buff_id) != 4:
+        return None
+    return buff_id
+
+
+def get_same_priority_status_policy():
+    """Return validated same-priority status preference policy."""
+    raw = SAME_PRIORITY_STATUS_POLICY
+    if not isinstance(raw, dict):
+        raise RuntimeError('SAME_PRIORITY_STATUS_POLICY must be dict')
+
+    def _load_buff_list(key):
+        vals = raw.get(key)
+        if not isinstance(vals, list) or len(vals) == 0:
+            raise RuntimeError(f'{key} must be a non-empty list')
+        out = []
+        for idx, val in enumerate(vals, start=1):
+            bid = _normalize_buff_id(val)
+            if bid is None:
+                raise RuntimeError(f'invalid buff rawcode in {key}[{idx}]')
+            out.append(bid)
+        return out
+
+    ensnared_max_distance = float(raw.get('ensnared_max_distance', 800.0))
+    if ensnared_max_distance <= 0:
+        raise RuntimeError('ensnared_max_distance must be > 0')
+
+    return {
+        'ensnared_buffs': _load_buff_list('ensnared_buffs'),
+        'slowed_buffs': _load_buff_list('slowed_buffs'),
+        'purged_buffs': _load_buff_list('purged_buffs'),
+        'ensnared_max_distance': ensnared_max_distance,
+        'ensnared_max_distance_sq': ensnared_max_distance * ensnared_max_distance,
+    }
