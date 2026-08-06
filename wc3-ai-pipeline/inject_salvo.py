@@ -11,62 +11,59 @@ import sys
 import re
 from ai_config import TICK_SALVO
 
-DEFAULT_ATTACK_PRIORITY_RULES = [
-    {"type": "hero_low_hp", "hp_threshold": 300.0, "range_sq": 4000000.0},
-    {"type": "unit", "id": "ubsp", "range_sq": 640000.0},
-    {"type": "unit", "id": "uobs", "range_sq": 640000.0},
-    {"type": "unit", "id": "uban", "range_sq": 640000.0},
-    {"type": "unit", "id": "ucry", "range_sq": 640000.0},
-    {"type": "unit", "id": "ugho", "range_sq": 640000.0},
-]
-
 def normalize_unit_id(raw_id):
     if not isinstance(raw_id, str):
         return None
-    unit_id = raw_id.strip().strip("'").strip('\"')
+    unit_id = raw_id.strip().strip("'").strip('"')
     if len(unit_id) != 4:
         return None
     return unit_id
 
 def load_attack_priority_rules():
-    rules = []
     try:
         from aiml_target_priority import get_attack_priority_rules
-        raw_rules = get_attack_priority_rules()
-    except Exception:
-        raw_rules = []
+    except Exception as exc:
+        raise RuntimeError('cannot import get_attack_priority_rules from aiml_target_priority.py') from exc
 
-    for raw in raw_rules:
+    raw_rules = get_attack_priority_rules()
+    if not isinstance(raw_rules, list) or len(raw_rules) == 0:
+        raise RuntimeError('attack priority config is empty')
+
+    rules = []
+    for idx, raw in enumerate(raw_rules, start=1):
         if not isinstance(raw, dict):
-            continue
-        rule_type = str(raw.get("type", "")).strip().lower()
-        if rule_type == "hero_low_hp":
-            try:
-                hp_threshold = float(raw.get("hp_threshold", 300.0))
-                range_sq = float(raw.get("range_sq", 4000000.0))
-            except Exception:
-                continue
-            rules.append({
-                "type": "hero_low_hp",
-                "hp_threshold": hp_threshold,
-                "range_sq": range_sq,
-            })
-        elif rule_type == "unit":
-            unit_id = normalize_unit_id(raw.get("id"))
-            if unit_id is None:
-                continue
-            try:
-                range_sq = float(raw.get("range_sq", 640000.0))
-            except Exception:
-                range_sq = 640000.0
-            rules.append({
-                "type": "unit",
-                "id": unit_id,
-                "range_sq": range_sq,
-            })
+            raise ValueError(f'invalid rule at index {idx}: must be dict')
 
-    if not rules:
-        rules = [rule.copy() for rule in DEFAULT_ATTACK_PRIORITY_RULES]
+        rule_type = str(raw.get('type', '')).strip().lower()
+        if rule_type == 'hero_low_hp':
+            if 'hp_threshold' not in raw or 'range_sq' not in raw:
+                raise ValueError(f'invalid hero_low_hp rule at index {idx}: hp_threshold/range_sq required')
+            hp_threshold = float(raw['hp_threshold'])
+            range_sq = float(raw['range_sq'])
+            if range_sq <= 0:
+                raise ValueError(f'invalid hero_low_hp rule at index {idx}: range_sq must be > 0')
+            rules.append({
+                'type': 'hero_low_hp',
+                'hp_threshold': hp_threshold,
+                'range_sq': range_sq,
+            })
+        elif rule_type == 'unit':
+            if 'id' not in raw or 'range_sq' not in raw:
+                raise ValueError(f'invalid unit rule at index {idx}: id/range_sq required')
+            unit_id = normalize_unit_id(raw['id'])
+            if unit_id is None:
+                raise ValueError(f'invalid unit rule at index {idx}: id must be 4-char rawcode')
+            range_sq = float(raw['range_sq'])
+            if range_sq <= 0:
+                raise ValueError(f'invalid unit rule at index {idx}: range_sq must be > 0')
+            rules.append({
+                'type': 'unit',
+                'id': unit_id,
+                'range_sq': range_sq,
+            })
+        else:
+            raise ValueError(f'unsupported rule type at index {idx}: {rule_type}')
+
     return rules
 
 ATTACK_PRIORITY_RULES = load_attack_priority_rules()
