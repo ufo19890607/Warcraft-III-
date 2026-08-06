@@ -11,10 +11,14 @@ import sys
 import re
 from ai_config import TICK_SALVO
 
-DEFAULT_TARGET_PRIORITY = ["ubsp", "uobs", "uban", "ucry", "ugho"]
-DEFAULT_HERO_SCAN_RANGE_SQ = 4000000.0
-DEFAULT_HERO_HP_THRESHOLD = 300.0
-DEFAULT_UNIT_SCAN_RANGE_SQ = 640000.0
+DEFAULT_ATTACK_PRIORITY_RULES = [
+    {"type": "hero_low_hp", "hp_threshold": 300.0, "range_sq": 4000000.0},
+    {"type": "unit", "id": "ubsp", "range_sq": 640000.0},
+    {"type": "unit", "id": "uobs", "range_sq": 640000.0},
+    {"type": "unit", "id": "uban", "range_sq": 640000.0},
+    {"type": "unit", "id": "ucry", "range_sq": 640000.0},
+    {"type": "unit", "id": "ugho", "range_sq": 640000.0},
+]
 
 def normalize_unit_id(raw_id):
     if not isinstance(raw_id, str):
@@ -24,37 +28,48 @@ def normalize_unit_id(raw_id):
         return None
     return unit_id
 
-def load_target_priority_config():
+def load_attack_priority_rules():
+    rules = []
     try:
-        from aiml_target_priority import (
-            HERO_HP_THRESHOLD as cfg_hero_hp_threshold,
-            HERO_SCAN_RANGE_SQ as cfg_hero_scan_range_sq,
-            UNIT_SCAN_RANGE_SQ as cfg_unit_scan_range_sq,
-            get_target_id_list,
-        )
-
-        ids = []
-        for raw_id in get_target_id_list():
-            unit_id = normalize_unit_id(raw_id)
-            if unit_id is not None and unit_id not in ids:
-                ids.append(unit_id)
-        if not ids:
-            ids = DEFAULT_TARGET_PRIORITY[:]
-
-        hero_scan_range_sq = float(cfg_hero_scan_range_sq)
-        hero_hp_threshold = float(cfg_hero_hp_threshold)
-        unit_scan_range_sq = float(cfg_unit_scan_range_sq)
-
-        return ids, hero_scan_range_sq, hero_hp_threshold, unit_scan_range_sq
+        from aiml_target_priority import get_attack_priority_rules
+        raw_rules = get_attack_priority_rules()
     except Exception:
-        return (
-            DEFAULT_TARGET_PRIORITY[:],
-            DEFAULT_HERO_SCAN_RANGE_SQ,
-            DEFAULT_HERO_HP_THRESHOLD,
-            DEFAULT_UNIT_SCAN_RANGE_SQ,
-        )
+        raw_rules = []
 
-TARGET_PRIORITY_IDS, HERO_SCAN_RANGE_SQ, HERO_HP_THRESHOLD, UNIT_SCAN_RANGE_SQ = load_target_priority_config()
+    for raw in raw_rules:
+        if not isinstance(raw, dict):
+            continue
+        rule_type = str(raw.get("type", "")).strip().lower()
+        if rule_type == "hero_low_hp":
+            try:
+                hp_threshold = float(raw.get("hp_threshold", 300.0))
+                range_sq = float(raw.get("range_sq", 4000000.0))
+            except Exception:
+                continue
+            rules.append({
+                "type": "hero_low_hp",
+                "hp_threshold": hp_threshold,
+                "range_sq": range_sq,
+            })
+        elif rule_type == "unit":
+            unit_id = normalize_unit_id(raw.get("id"))
+            if unit_id is None:
+                continue
+            try:
+                range_sq = float(raw.get("range_sq", 640000.0))
+            except Exception:
+                range_sq = 640000.0
+            rules.append({
+                "type": "unit",
+                "id": unit_id,
+                "range_sq": range_sq,
+            })
+
+    if not rules:
+        rules = [rule.copy() for rule in DEFAULT_ATTACK_PRIORITY_RULES]
+    return rules
+
+ATTACK_PRIORITY_RULES = load_attack_priority_rules()
 
 # ---- Whitelist ----
 RANGED_TROOPS = [
@@ -128,11 +143,13 @@ def build_priority_pick_functions():
     lines.append("    local real dy")
     lines.append("    local real d2")
     lines.append("    local real hp")
-    lines.append("    local real heroHp = 999999.0")
-    lines.append("    local unit heroTarget = null")
-    for idx, _ in enumerate(TARGET_PRIORITY_IDS, start=1):
-        lines.append(f"    local unit priTarget_{idx} = null")
     lines.append("    local integer uid")
+
+    for idx, rule in enumerate(ATTACK_PRIORITY_RULES, start=1):
+        lines.append(f"    local unit priTarget_{idx} = null")
+        if rule["type"] == "hero_low_hp":
+            lines.append(f"    local real priHeroHp_{idx} = 999999.0")
+
     lines.append("    call GroupEnumUnitsOfPlayer(g, udg_aiml_SalvoEnemyPlayer, Filter(function Trig_AIML_IsValidSalvoTarget))")
     lines.append("    loop")
     lines.append("        set u = FirstOfGroup(g)")
@@ -141,35 +158,35 @@ def build_priority_pick_functions():
     lines.append("            set dx = GetUnitX(u) - udg_aiml_SalvoCentroidX")
     lines.append("            set dy = GetUnitY(u) - udg_aiml_SalvoCentroidY")
     lines.append("            set d2 = dx * dx + dy * dy")
-    lines.append(f"            if IsUnitType(u, UNIT_TYPE_HERO) and d2 < {HERO_SCAN_RANGE_SQ:.1f} then")
-    lines.append("                set hp = GetUnitState(u, UNIT_STATE_LIFE)")
-    lines.append(f"                if hp < {HERO_HP_THRESHOLD:.1f} and hp < heroHp then")
-    lines.append("                    set heroHp = hp")
-    lines.append("                    set heroTarget = u")
-    lines.append("                endif")
-    lines.append("            endif")
-    lines.append(f"            if d2 < {UNIT_SCAN_RANGE_SQ:.1f} then")
-    lines.append("                set uid = GetUnitTypeId(u)")
-    first = True
-    for idx, unit_id in enumerate(TARGET_PRIORITY_IDS, start=1):
-        kw = "if" if first else "elseif"
-        lines.append(f"                {kw} uid == '{unit_id}' and priTarget_{idx} == null then")
-        lines.append(f"                    set priTarget_{idx} = u")
-        first = False
-    lines.append("                endif")
-    lines.append("            endif")
+    lines.append("            set uid = GetUnitTypeId(u)")
+    lines.append("            set hp = GetUnitState(u, UNIT_STATE_LIFE)")
+
+    for idx, rule in enumerate(ATTACK_PRIORITY_RULES, start=1):
+        if rule["type"] == "hero_low_hp":
+            lines.append(
+                f"            if IsUnitType(u, UNIT_TYPE_HERO) and d2 < {rule['range_sq']:.1f} and hp < {rule['hp_threshold']:.1f} and hp < priHeroHp_{idx} then"
+            )
+            lines.append(f"                set priHeroHp_{idx} = hp")
+            lines.append(f"                set priTarget_{idx} = u")
+            lines.append("            endif")
+        else:
+            lines.append(
+                f"            if d2 < {rule['range_sq']:.1f} and uid == '{rule['id']}' and priTarget_{idx} == null then"
+            )
+            lines.append(f"                set priTarget_{idx} = u")
+            lines.append("            endif")
+
     lines.append("        endif")
     lines.append("        call GroupRemoveUnit(g, u)")
     lines.append("    endloop")
     lines.append("    call DestroyGroup(g)")
     lines.append("    set g = null")
-    lines.append("    if heroTarget != null then")
-    lines.append("        return heroTarget")
-    lines.append("    endif")
-    for idx, _ in enumerate(TARGET_PRIORITY_IDS, start=1):
+
+    for idx, _ in enumerate(ATTACK_PRIORITY_RULES, start=1):
         lines.append(f"    if priTarget_{idx} != null then")
         lines.append(f"        return priTarget_{idx}")
         lines.append("    endif")
+
     lines.append("    return Trig_AIML_PickSalvoTarget()")
     lines.append("endfunction")
     return "\n".join(lines)

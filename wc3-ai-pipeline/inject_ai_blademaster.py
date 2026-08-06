@@ -31,6 +31,137 @@ DASH (state=2): 专心突进(不检测EVADE)
 """
 
 import sys
+import re
+
+
+DEFAULT_ATTACK_PRIORITY_RULES = [
+    {"type": "hero_low_hp", "hp_threshold": 300.0, "range_sq": 4000000.0},
+    {"type": "unit", "id": "ubsp", "range_sq": 640000.0},
+    {"type": "unit", "id": "uobs", "range_sq": 640000.0},
+    {"type": "unit", "id": "uban", "range_sq": 640000.0},
+    {"type": "unit", "id": "ucry", "range_sq": 640000.0},
+    {"type": "unit", "id": "ugho", "range_sq": 640000.0},
+]
+
+def normalize_unit_id(raw_id):
+    if not isinstance(raw_id, str):
+        return None
+    unit_id = raw_id.strip().strip("'").strip('"')
+    if len(unit_id) != 4:
+        return None
+    return unit_id
+
+def load_attack_priority_rules():
+    rules = []
+    try:
+        from aiml_target_priority import get_attack_priority_rules
+        raw_rules = get_attack_priority_rules()
+    except Exception:
+        raw_rules = []
+
+    for raw in raw_rules:
+        if not isinstance(raw, dict):
+            continue
+        rule_type = str(raw.get("type", "")).strip().lower()
+        if rule_type == "hero_low_hp":
+            try:
+                hp_threshold = float(raw.get("hp_threshold", 300.0))
+                range_sq = float(raw.get("range_sq", 4000000.0))
+            except Exception:
+                continue
+            rules.append({
+                "type": "hero_low_hp",
+                "hp_threshold": hp_threshold,
+                "range_sq": range_sq,
+            })
+        elif rule_type == "unit":
+            unit_id = normalize_unit_id(raw.get("id"))
+            if unit_id is None:
+                continue
+            try:
+                range_sq = float(raw.get("range_sq", 640000.0))
+            except Exception:
+                range_sq = 640000.0
+            rules.append({
+                "type": "unit",
+                "id": unit_id,
+                "range_sq": range_sq,
+            })
+
+    if not rules:
+        rules = [rule.copy() for rule in DEFAULT_ATTACK_PRIORITY_RULES]
+    return rules
+
+ATTACK_PRIORITY_RULES = load_attack_priority_rules()
+
+def build_bm_hunt_function():
+    lines = []
+    lines.append("function Trig_AIML_BM_FindHuntTarget takes unit bm, player enemyP returns unit")
+    lines.append("    local group g = CreateGroup()")
+    lines.append("    local unit u")
+    lines.append("    local real bx = GetUnitX(bm)")
+    lines.append("    local real by = GetUnitY(bm)")
+    lines.append("    local real dx")
+    lines.append("    local real dy")
+    lines.append("    local real d2")
+    lines.append("    local integer uid")
+    lines.append("    local real hp")
+
+    for idx, rule in enumerate(ATTACK_PRIORITY_RULES, start=1):
+        lines.append(f"    local unit priTarget_{idx} = null")
+        if rule["type"] == "hero_low_hp":
+            lines.append(f"    local real priHeroHp_{idx} = 999999.0")
+
+    lines.append("    call GroupEnumUnitsOfPlayer(g, enemyP, null)")
+    lines.append("    loop")
+    lines.append("        set u = FirstOfGroup(g)")
+    lines.append("        exitwhen u == null")
+    lines.append("        if not IsUnitDeadBJ(u) and GetUnitAbilityLevel(u, 'Bvul') == 0 then")
+    lines.append("            set dx = GetUnitX(u) - bx")
+    lines.append("            set dy = GetUnitY(u) - by")
+    lines.append("            set d2 = dx * dx + dy * dy")
+    lines.append("            set uid = GetUnitTypeId(u)")
+    lines.append("            set hp = GetUnitState(u, UNIT_STATE_LIFE)")
+
+    for idx, rule in enumerate(ATTACK_PRIORITY_RULES, start=1):
+        if rule["type"] == "hero_low_hp":
+            lines.append(
+                f"            if IsUnitType(u, UNIT_TYPE_HERO) and d2 < {rule['range_sq']:.1f} and hp < {rule['hp_threshold']:.1f} and hp < priHeroHp_{idx} then"
+            )
+            lines.append(f"                set priHeroHp_{idx} = hp")
+            lines.append(f"                set priTarget_{idx} = u")
+            lines.append("            endif")
+        else:
+            lines.append(
+                f"            if d2 < {rule['range_sq']:.1f} and uid == '{rule['id']}' and priTarget_{idx} == null then"
+            )
+            lines.append(f"                set priTarget_{idx} = u")
+            lines.append("            endif")
+
+    lines.append("        endif")
+    lines.append("        call GroupRemoveUnit(g, u)")
+    lines.append("    endloop")
+    lines.append("    call DestroyGroup(g)")
+    lines.append("    set g = null")
+
+    for idx, _ in enumerate(ATTACK_PRIORITY_RULES, start=1):
+        lines.append(f"    if priTarget_{idx} != null then")
+        lines.append(f"        return priTarget_{idx}")
+        lines.append("    endif")
+
+    lines.append("    return null")
+    lines.append("endfunction")
+    return "\n".join(lines)
+
+def render_bm_functions():
+    hunt_function = build_bm_hunt_function()
+    pattern = re.compile(
+        r"function Trig_AIML_BM_FindHuntTarget takes unit bm, player enemyP returns unit[\s\S]*?endfunction"
+    )
+    rendered, count = pattern.subn(hunt_function, BM_FUNCTIONS, count=1)
+    if count != 1:
+        raise RuntimeError('BM hunt function block not found')
+    return rendered
 
 BM_GLOBALS = """
     // [BM] Blademaster EVADE+HUNT+DASH globals
@@ -849,7 +980,8 @@ def main():
     idx_marker = src.find(marker)
     if idx_marker == -1:
         raise SystemExit("ERROR: cannot find Trig_AIML_SH_Tick — inject_hero_magic.py must run first")
-    src = src[:idx_marker] + BM_FUNCTIONS.replace("\n", nl) + nl + src[idx_marker:]
+    bm_functions = render_bm_functions()
+    src = src[:idx_marker] + bm_functions.replace("\n", nl) + nl + src[idx_marker:]
     print("[BM] inserted functions")
 
     sh_start = src.find("function Trig_AIML_SH_Tick takes nothing returns nothing")

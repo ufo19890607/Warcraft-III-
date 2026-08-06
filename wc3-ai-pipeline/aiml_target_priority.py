@@ -1,40 +1,120 @@
 # -*- coding: utf-8 -*-
 """
-攻击目标优先级配置。
+Unified attack-priority configuration shared by:
+- Blademaster HUNT target selection
+- Salvo target selection (when BM is absent)
 
-修改此文件即可动态调整剑圣 HUNT / 齐射 (Salvo) 的目标优先级，
-无需修改注入脚本。重新出包后生效。
+Rules are evaluated in list order. You can reorder, add, or remove rules.
 
-格式：
-    TARGET_PRIORITY = [
-        ('ubsp', '毁灭者'),
-        ('uobs', '黑曜石雕像'),
-        ...
-    ]
+Supported rule types:
+1) hero_low_hp
+   - hp_threshold: attack hero when current HP is lower than this value
+   - range_sq: squared distance check
+
+2) unit
+   - id: 4-char Warcraft unit rawcode
+   - range_sq: squared distance check
 """
 
-TARGET_PRIORITY = [
-    ('ubsp', '毁灭者 (Destroyer)'),
-    ('uobs', '黑曜石雕像 (Obsidian Statue)'),
-    ('uban', '女妖 (Banshee)'),
-    ('ucry', '穴居恶魔/蜘蛛 (Crypt Fiend)'),
-    ('ugho', '食尸鬼 (Ghoul)'),
+ATTACK_PRIORITY = [
+    {
+        "type": "hero_low_hp",
+        "name": "Low HP Hero",
+        "hp_threshold": 300.0,
+        "range_sq": 4000000.0,
+    },
+    {
+        "type": "unit",
+        "id": "ubsp",
+        "name": "Destroyer",
+        "range_sq": 640000.0,
+    },
+    {
+        "type": "unit",
+        "id": "uobs",
+        "name": "Obsidian Statue",
+        "range_sq": 640000.0,
+    },
+    {
+        "type": "unit",
+        "id": "uban",
+        "name": "Banshee",
+        "range_sq": 640000.0,
+    },
+    {
+        "type": "unit",
+        "id": "ucry",
+        "name": "Crypt Fiend",
+        "range_sq": 640000.0,
+    },
+    {
+        "type": "unit",
+        "id": "ugho",
+        "name": "Ghoul",
+        "range_sq": 640000.0,
+    },
 ]
 
-# 残血英雄始终最高优先级 (不在列表里，硬编码)
-HERO_SCAN_RANGE_SQ = 4000000.0  # 2000^2
-HERO_HP_THRESHOLD = 300.0
-UNIT_SCAN_RANGE_SQ = 640000.0  # 800^2
+
+def _normalize_unit_id(raw_id):
+    if not isinstance(raw_id, str):
+        return None
+    unit_id = raw_id.strip().strip("'").strip('"')
+    if len(unit_id) != 4:
+        return None
+    return unit_id
+
+
+def get_attack_priority_rules():
+    """Return validated priority rules in execution order."""
+    rules = []
+    for raw in ATTACK_PRIORITY:
+        if not isinstance(raw, dict):
+            continue
+        rule_type = str(raw.get("type", "")).strip().lower()
+        if rule_type == "hero_low_hp":
+            try:
+                hp_threshold = float(raw.get("hp_threshold", 300.0))
+                range_sq = float(raw.get("range_sq", 4000000.0))
+            except Exception:
+                continue
+            rules.append(
+                {
+                    "type": "hero_low_hp",
+                    "name": str(raw.get("name", "Low HP Hero")),
+                    "hp_threshold": hp_threshold,
+                    "range_sq": range_sq,
+                }
+            )
+        elif rule_type == "unit":
+            unit_id = _normalize_unit_id(raw.get("id"))
+            if unit_id is None:
+                continue
+            try:
+                range_sq = float(raw.get("range_sq", 640000.0))
+            except Exception:
+                range_sq = 640000.0
+            rules.append(
+                {
+                    "type": "unit",
+                    "id": unit_id,
+                    "name": str(raw.get("name", unit_id)),
+                    "range_sq": range_sq,
+                }
+            )
+    return rules
 
 
 def get_target_id_list():
-    """返回优先级 unit ID 列表 (str)"""
-    return [uid for uid, _ in TARGET_PRIORITY]
+    """Backward-compatible helper: return ordered unit IDs only."""
+    return [r["id"] for r in get_attack_priority_rules() if r.get("type") == "unit"]
 
 
-def get_target_name(uid):
-    """根据 unit ID 返回中文名"""
-    for tid, name in TARGET_PRIORITY:
-        if tid == uid:
-            return name
-    return uid
+def get_target_name(key):
+    """Resolve human-readable name by unit id or special hero key."""
+    for rule in get_attack_priority_rules():
+        if rule.get("type") == "hero_low_hp" and key == "hero_low_hp":
+            return rule.get("name", "Low HP Hero")
+        if rule.get("type") == "unit" and rule.get("id") == key:
+            return rule.get("name", key)
+    return key
