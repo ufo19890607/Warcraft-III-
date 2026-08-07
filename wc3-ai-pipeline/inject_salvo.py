@@ -319,6 +319,8 @@ SALVO_GLOBALS = """    // [AIML-SALVO] state (V18, custom whitelist)
     group   udg_aiml_SalvoRangedG = null
     integer udg_aiml_SalvoArmyCount = 0
     integer udg_aiml_SalvoRangedCount = 0
+    integer udg_aiml_HeroFollowModulo = 5
+    integer udg_aiml_HeroFollowStep = 0
     player  udg_aiml_SalvoOwnerPlayer = null
     player  udg_aiml_SalvoEnemyPlayer = null
     real    udg_aiml_SalvoCurEx = 0.00
@@ -504,6 +506,60 @@ function Trig_AIML_IssueAttackCB takes nothing returns nothing
     call IssueTargetOrder(u, "smart", target)
     set u = null
 endfunction
+
+function Trig_AIML_IsFarseerHero takes nothing returns boolean
+    local unit u = GetFilterUnit()
+    local integer t = GetUnitTypeId(u)
+    local boolean ok = false
+    if not IsUnitType(u, UNIT_TYPE_DEAD) and GetOwningPlayer(u) == udg_aiml_SalvoOwnerPlayer then
+        if t == 'Ofar' then
+            set ok = true
+        endif
+    endif
+    set u = null
+    return ok
+endfunction
+
+function Trig_AIML_HeroFollowCB takes nothing returns nothing
+    local unit u = GetEnumUnit()
+    local unit target
+    local integer oid
+    if u == null then
+        return
+    endif
+    if IsUnitType(u, UNIT_TYPE_DEAD) then
+        set u = null
+        return
+    endif
+    if GetPlayerId(udg_aiml_SalvoOwnerPlayer) == 0 then
+        set target = udg_aiml_FocusTarget1
+    else
+        set target = udg_aiml_FocusTarget2
+    endif
+    if target == null then
+        set u = null
+        return
+    endif
+    if IsUnitType(target, UNIT_TYPE_DEAD) or GetOwningPlayer(target) != udg_aiml_SalvoEnemyPlayer then
+        set u = null
+        return
+    endif
+    set oid = GetUnitCurrentOrder(u)
+    if oid == OrderId("spiritwolf") or oid == OrderId("chainlightning") then
+        set u = null
+        return
+    endif
+    call IssueTargetOrder(u, "attack", target)
+    set u = null
+endfunction
+
+function Trig_AIML_HeroFollowTick takes nothing returns nothing
+    local group g = CreateGroup()
+    call GroupEnumUnitsOfPlayer(g, udg_aiml_SalvoOwnerPlayer, Filter(function Trig_AIML_IsFarseerHero))
+    call ForGroup(g, function Trig_AIML_HeroFollowCB)
+    call DestroyGroup(g)
+    set g = null
+endfunction
 function Trig_AIML_RebuildGroupArmy takes nothing returns nothing
     call GroupClear(udg_aiml_SalvoArmyG)
     call GroupEnumUnitsOfPlayer(udg_aiml_SalvoArmyG, udg_aiml_SalvoOwnerPlayer, Filter(function Trig_AIML_IsArmyUnit))
@@ -599,9 +655,19 @@ function Trig_AIML_SalvoForPlayer takes player p, player ep, integer focusSlot r
         set udg_aiml_FocusTarget2 = picked
     endif
     call ForGroup(udg_aiml_SalvoRangedG, function Trig_AIML_IssueAttackCB)
+    if udg_aiml_HeroFollowStep == 0 then
+        call Trig_AIML_HeroFollowTick()
+    endif
 endfunction
 function Trig_AIML_SalvoTick takes nothing returns nothing
     // [V50] Only process Computer players, never control human units
+    if udg_aiml_HeroFollowModulo < 1 then
+        set udg_aiml_HeroFollowModulo = 1
+    endif
+    set udg_aiml_HeroFollowStep = udg_aiml_HeroFollowStep + 1
+    if udg_aiml_HeroFollowStep >= udg_aiml_HeroFollowModulo then
+        set udg_aiml_HeroFollowStep = 0
+    endif
     if GetPlayerController(Player(0)) == MAP_CONTROL_COMPUTER then
         call Trig_AIML_SalvoForPlayer(Player(0), Player(1), 1)
     endif
