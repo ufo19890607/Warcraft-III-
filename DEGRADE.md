@@ -1209,3 +1209,36 @@ buf.extend(struct.pack('<i', 0))  # numCustomObjects = 0
 
 **Lesson**:
 Always confirm buff rawcodes with runtime scan on this custom map; never assume standard IDs or name-derived abbreviations.
+
+
+---
+
+## Pit 35: Ranged hero high-frequency Salvo orders suppress spell casting
+
+**Found**: 2026-08-07
+
+**Symptom**:
+After aligning ranged heroes with Salvo focus target, Farseer and Shadow Hunter sometimes stopped casting core skills in live rounds.
+
+**Root cause**:
+- Salvo attack callback runs at high frequency and keeps issuing attack/smart orders.
+- Even with simple current-order guards, command competition still occurs around cast wind-up windows.
+- Directly adding heroes into Salvo issue group is unsafe for spell-heavy heroes.
+
+**What happened in this project**:
+- **V59**: Added `Ofar/Oshd` into Salvo ranged group + spell-order guard; still observed cast suppression.
+- **V60**: Emergency rollback: Salvo callback skips heroes entirely; casting recovered.
+- **V61**: Added a **low-frequency, Farseer-only follow lane** (default modulo=5 ticks), and skip follow when current order is `spiritwolf/chainlightning`.
+
+**Stable strategy**:
+1. Keep hero spell logic independent from high-frequency Salvo issue loop.
+2. If alignment is required, use dedicated low-frequency follow channel per hero type.
+3. Treat casting stability as hard constraint; rollback immediately once cast suppression appears.
+
+**Validation checklist**:
+- Farseer casts `spiritwolf/chainlightning` normally in OVU combat rounds.
+- Shadow Hunter casts `hex/healingwave` normally.
+- Ranged hero follow behavior improves target consistency without visible cast interruption.
+
+**Lesson**:
+Do not equate target alignment with command unification. For heroes, order frequency and cast windows matter more than theoretical target consistency.
