@@ -120,6 +120,7 @@ RANGED_TROOPS = [
 ]
 RANGED_HEROES = [
     "'Hamg'", "'Hblm'",
+    "'Ofar'", "'Oshd'",
     "'Ulic'",
     "'Emoo'", "'Ekee'",
     "'Nbrn'", "'Nfir'", "'Nngs'", "'Ntin'",
@@ -477,6 +478,7 @@ __PRIORITY_PICK_FUNCTIONS__
 function Trig_AIML_IssueAttackCB takes nothing returns nothing
     local unit u = GetEnumUnit()
     local unit target
+    local integer oid
     if GetPlayerId(udg_aiml_SalvoOwnerPlayer) == 0 then
         set target = udg_aiml_FocusTarget1
     else
@@ -496,6 +498,13 @@ function Trig_AIML_IssueAttackCB takes nothing returns nothing
     if IsUnitType(u, UNIT_TYPE_DEAD) then
         set u = null
         return
+    endif
+    if IsUnitType(u, UNIT_TYPE_HERO) then
+        set oid = GetUnitCurrentOrder(u)
+        if oid == OrderId("hex") or oid == OrderId("healingwave") or oid == OrderId("spiritwolf") or oid == OrderId("chainlightning") then
+            set u = null
+            return
+        endif
     endif
     call IssueTargetOrder(u, "smart", target)
     set u = null
