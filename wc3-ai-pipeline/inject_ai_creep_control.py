@@ -724,64 +724,6 @@ endfunction"""
         src = src.replace(ofar_line, ofar_guarded, 1)
         print("[V46] excluded Ofar from Computer2Combat_AI dispatch in Round1")
 
-    # [V56] Align Far Seer normal attack with Salvo focus target (spell orders unchanged)
-    dq = chr(34)
-    c1_fs_attack_old = (
-        'function Trig_Computer1Combat_AI_Func014A takes nothing returns nothing' + nl
-        + '    call IssueTargetOrderBJ(GetEnumUnit(), ' + dq + 'attack' + dq + ', GroupPickRandomUnit(GetUnitsOfPlayerMatching(Player(PLAYER_NEUTRAL_AGGRESSIVE), Condition(function Trig_Computer1Combat_AI_Func014Func001003001002))))' + nl
-        + '    call IssueTargetOrderBJ(GetEnumUnit(), ' + dq + 'attack' + dq + ', GroupPickRandomUnit(GetUnitsOfPlayerMatching(Player(1), Condition(function Trig_Computer1Combat_AI_Func014Func002003001002))))' + nl
-        + '    call IssueImmediateOrderBJ(GetEnumUnit(), ' + dq + 'spiritwolf' + dq + ')' + nl
-        + '    call IssueTargetOrderBJ(GetEnumUnit(), ' + dq + 'chainlightning' + dq + ', GroupPickRandomUnit(GetUnitsOfPlayerMatching(Player(PLAYER_NEUTRAL_AGGRESSIVE), Condition(function Trig_Computer1Combat_AI_Func014Func004003001002))))' + nl
-        + 'endfunction'
-    )
-    c1_fs_attack_new = (
-        'function Trig_Computer1Combat_AI_Func014A takes nothing returns nothing' + nl
-        + '    local unit focus = udg_aiml_FocusTarget1' + nl
-        + '    if focus != null and not IsUnitType(focus, UNIT_TYPE_DEAD) and GetOwningPlayer(focus) == Player(1) then' + nl
-        + '        call IssueTargetOrderBJ(GetEnumUnit(), ' + dq + 'attack' + dq + ', focus)' + nl
-        + '    else' + nl
-        + '        call IssueTargetOrderBJ(GetEnumUnit(), ' + dq + 'attack' + dq + ', GroupPickRandomUnit(GetUnitsOfPlayerMatching(Player(PLAYER_NEUTRAL_AGGRESSIVE), Condition(function Trig_Computer1Combat_AI_Func014Func001003001002))))' + nl
-        + '        call IssueTargetOrderBJ(GetEnumUnit(), ' + dq + 'attack' + dq + ', GroupPickRandomUnit(GetUnitsOfPlayerMatching(Player(1), Condition(function Trig_Computer1Combat_AI_Func014Func002003001002))))' + nl
-        + '    endif' + nl
-        + '    call IssueImmediateOrderBJ(GetEnumUnit(), ' + dq + 'spiritwolf' + dq + ')' + nl
-        + '    call IssueTargetOrderBJ(GetEnumUnit(), ' + dq + 'chainlightning' + dq + ', GroupPickRandomUnit(GetUnitsOfPlayerMatching(Player(PLAYER_NEUTRAL_AGGRESSIVE), Condition(function Trig_Computer1Combat_AI_Func014Func004003001002))))' + nl
-        + '    set focus = null' + nl
-        + 'endfunction'
-    )
-    if c1_fs_attack_old in src:
-        src = src.replace(c1_fs_attack_old, c1_fs_attack_new, 1)
-        print('[V56] patched Computer1 Far Seer attack to follow Salvo focus')
-    else:
-        print('[V56] WARN: Computer1 Far Seer attack block not found')
-
-    c2_fs_attack_old = (
-        'function Trig_Computer2Combat_AI_Func016A takes nothing returns nothing' + nl
-        + '    call IssueTargetOrderBJ(GetEnumUnit(), ' + dq + 'attack' + dq + ', GroupPickRandomUnit(GetUnitsOfPlayerMatching(Player(PLAYER_NEUTRAL_AGGRESSIVE), Condition(function Trig_Computer2Combat_AI_Func016Func001003001002))))' + nl
-        + '    call IssueTargetOrderBJ(GetEnumUnit(), ' + dq + 'attack' + dq + ', GroupPickRandomUnit(GetUnitsOfPlayerMatching(Player(0), Condition(function Trig_Computer2Combat_AI_Func016Func002003001002))))' + nl
-        + '    call IssueImmediateOrderBJ(GetEnumUnit(), ' + dq + 'spiritwolf' + dq + ')' + nl
-        + '    call IssueTargetOrderBJ(GetEnumUnit(), ' + dq + 'chainlightning' + dq + ', GroupPickRandomUnit(GetUnitsOfPlayerMatching(Player(PLAYER_NEUTRAL_AGGRESSIVE), Condition(function Trig_Computer2Combat_AI_Func016Func004003001002))))' + nl
-        + 'endfunction'
-    )
-    c2_fs_attack_new = (
-        'function Trig_Computer2Combat_AI_Func016A takes nothing returns nothing' + nl
-        + '    local unit focus = udg_aiml_FocusTarget2' + nl
-        + '    if focus != null and not IsUnitType(focus, UNIT_TYPE_DEAD) and GetOwningPlayer(focus) == Player(0) then' + nl
-        + '        call IssueTargetOrderBJ(GetEnumUnit(), ' + dq + 'attack' + dq + ', focus)' + nl
-        + '    else' + nl
-        + '        call IssueTargetOrderBJ(GetEnumUnit(), ' + dq + 'attack' + dq + ', GroupPickRandomUnit(GetUnitsOfPlayerMatching(Player(PLAYER_NEUTRAL_AGGRESSIVE), Condition(function Trig_Computer2Combat_AI_Func016Func001003001002))))' + nl
-        + '        call IssueTargetOrderBJ(GetEnumUnit(), ' + dq + 'attack' + dq + ', GroupPickRandomUnit(GetUnitsOfPlayerMatching(Player(0), Condition(function Trig_Computer2Combat_AI_Func016Func002003001002))))' + nl
-        + '    endif' + nl
-        + '    call IssueImmediateOrderBJ(GetEnumUnit(), ' + dq + 'spiritwolf' + dq + ')' + nl
-        + '    call IssueTargetOrderBJ(GetEnumUnit(), ' + dq + 'chainlightning' + dq + ', GroupPickRandomUnit(GetUnitsOfPlayerMatching(Player(PLAYER_NEUTRAL_AGGRESSIVE), Condition(function Trig_Computer2Combat_AI_Func016Func004003001002))))' + nl
-        + '    set focus = null' + nl
-        + 'endfunction'
-    )
-    if c2_fs_attack_old in src:
-        src = src.replace(c2_fs_attack_old, c2_fs_attack_new, 1)
-        print('[V56] patched Computer2 Far Seer attack to follow Salvo focus')
-    else:
-        print('[V56] WARN: Computer2 Far Seer attack block not found')
-
     # 4c) Inject round-start state reset into Variable Reset block
     RESET_MARKER = "// Variable Reset"
     RESET_INJECT = (
