@@ -1,0 +1,124 @@
+# Unit/Hero Abbreviation and Icon Mapping
+
+Source convention: icon file names are listed as `BTN*.blp`.
+
+## Human
+
+### Heroes
+| Abbreviation | Name | Icon |
+|---|---|---|
+| Hpal | Paladin | BTNPaladin.blp |
+| Hamg | Archmage | BTNArchMage.blp |
+| Hmkg | Mountain King | BTNMountainKing.blp |
+| Hblm | Blood Mage | BTNHeroBloodMage.blp |
+
+### Units
+| Abbreviation | Name | Icon |
+|---|---|---|
+| hfoo | Footman | BTNFootman.blp |
+| hrif | Rifleman | BTNRifleman.blp |
+| hmpr | Priest | BTNPriest.blp |
+| hsor | Sorceress | BTNSorceress.blp |
+| hspt | Spell Breaker | BTNSpellBreaker.blp |
+| hkni | Knight | BTNKnight.blp |
+| hmtm | Mortar Team | BTNMortarTeam.blp |
+| hgyr | Gyrocopter | BTNGyrocopter.blp |
+| hdhw | Dragonhawk Rider | BTNDragonHawk.blp |
+| hgry | Gryphon Rider | BTNGryphonRider.blp |
+| hmtt | Steam Tank | BTNHumanDestroyer.blp |
+| hrtt | Steam Tank | BTNHumanDestroyer.blp |
+
+## Orc
+
+### Heroes
+| Abbreviation | Name | Icon |
+|---|---|---|
+| Obla | Blademaster | BTNHeroBlademaster.blp |
+| Ofar | Far Seer | BTNFarSeer.blp |
+| Otch | Tauren Chieftain | BTNTaurenChieftain.blp |
+| Oshd | Shadow Hunter | BTNShadowHunter.blp |
+
+### Units
+| Abbreviation | Name | Icon |
+|---|---|---|
+| ogru | Grunt | BTNGrunt.blp |
+| otbk | Berserker | BTNHeadhunter.blp |
+| orai | Raider | BTNRaider.blp |
+| okod | Kodo Beast | BTNKotoBeast.blp |
+| ospw | Spirit Walker | BTNSpiritWalker.blp |
+| osw1 | Spirit Walker | BTNSpiritWalker.blp |
+| owyv | Wind Rider | BTNWindRider.blp |
+| otbr | Bat Rider | BTNTrollBatRider.blp |
+| oshm | Shaman | BTNShaman.blp |
+| ospm | Shaman | BTNShaman.blp |
+| odoc | Witch Doctor | BTNWitchDoctor.blp |
+| ocat | Catapult | BTNCatapult.blp |
+| otau | Tauren | BTNTauren.blp |
+
+## Night Elf
+
+### Heroes
+| Abbreviation | Name | Icon |
+|---|---|---|
+| Ekee | Keeper of the Grove | BTNKeeperOfTheGrove.blp |
+| Emoo | Priestess of the Moon | BTNPriestessOfTheMoon.blp |
+| Edem | Demon Hunter | BTNDemonHunter.blp |
+| Ewar | Warden | BTNWarden.blp |
+
+### Units
+| Abbreviation | Name | Icon |
+|---|---|---|
+| earc | Archer | BTNArcher.blp |
+| esen | Huntress | BTNHuntress.blp |
+| edry | Dryad | BTNDryad.blp |
+| edoc | Druid of the Claw | BTNDruidOfTheClaw.blp |
+| ehip | Hippogryph | BTNHippogriff.blp |
+| ehpr | Hippogryph Rider | BTNHippogriffRider.blp |
+| edot | Druid of the Talon | BTNDruidOfTheTalon.blp |
+| emtg | Mountain Giant | BTNMountainGiant.blp |
+| efdr | Faerie Dragon | BTNFaerieDragon.blp |
+| echm | Chimaera | BTNChimaera.blp |
+| ebal | Glaive Thrower | BTNGlaiveThrower.blp |
+| ewsp | Wisp | BTNWisp.blp |
+
+## Undead
+
+### Heroes
+| Abbreviation | Name | Icon |
+|---|---|---|
+| Udea | Death Knight | BTNHeroDeathKnight.blp |
+| Ulic | Lich | BTNLichVersion2.blp |
+| Udre | Dread Lord | BTNHeroDreadLord.blp |
+| Ucrl | Crypt Lord | BTNHeroCryptLord.blp |
+
+### Units
+| Abbreviation | Name | Icon |
+|---|---|---|
+| uaco | Acolyte | BTNAcolyte.blp |
+| ugho | Ghoul | BTNGhoul.blp |
+| ucry | Crypt Fiend | BTNCryptFiend.blp |
+| unec | Necromancer | BTNNecromancer.blp |
+| uban | Banshee | BTNBanshee.blp |
+| ugar | Gargoyle | BTNGargoyle.blp |
+| uobs | Obsidian Statue | BTNObsidianStatue.blp |
+| udes | Destroyer | BTNDestroyer.blp |
+| ubsp | Destroyer | BTNDestroyer.blp |
+| ufro | Frost Wyrm | BTNFrostWyrm.blp |
+| uabm | Abomination | BTNAbomination.blp |
+| uabo | Abomination | BTNAbomination.blp |
+| umtw | Meat Wagon | BTNMeatWagon.blp |
+| ushd | Shade | BTNShade.blp |
+
+## Neutral (Tavern) Heroes
+
+| Abbreviation | Name | Icon |
+|---|---|---|
+| Nngs | Naga Sea Witch | BTNNagaSeaWitch.blp |
+| Nbrn | Dark Ranger | BTNBansheeRanger.blp |
+| Nplh | Pit Lord | BTNPitLord.blp |
+| Nbst | Beastmaster | BTNBeastMaster.blp |
+| Nalc | Alchemist | BTNHeroAlchemist.blp |
+| Ntin | Tinker | BTNHeroTinker.blp |
+| Nfir | Firelord | BTNHeroAvatarOfFlame.blp |
+| Npbm | Brewmaster | BTNPandarenBrewmaster.blp |
+| Nees | Alchemist | BTNHeroAlchemist.blp |
