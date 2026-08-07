@@ -130,10 +130,30 @@ function Trig_AIML_SH_IsOshd takes nothing returns boolean
     return GetUnitTypeId(GetFilterUnit()) == 'Oshd' and not IsUnitType(GetFilterUnit(), UNIT_TYPE_DEAD)
 endfunction
 
+function Trig_AIML_SH_GetSalvoFocus takes player ownP returns unit
+    if GetPlayerId(ownP) == 0 then
+        return udg_aiml_FocusTarget1
+    endif
+    return udg_aiml_FocusTarget2
+endfunction
+
+function Trig_AIML_SH_IsCastingSpell takes unit sh returns boolean
+    local integer oid
+    if sh == null then
+        return false
+    endif
+    set oid = GetUnitCurrentOrder(sh)
+    if oid == OrderId("hex") or oid == OrderId("healingwave") then
+        return true
+    endif
+    return false
+endfunction
+
 // Execute Shadow Hunter AI for one unit
 function Trig_AIML_SH_ActForUnit takes unit sh, player ownP, player enemyP returns nothing
     local unit dk
     local unit healTgt
+    local unit focusTgt
     local group g
     if sh == null or IsUnitType(sh, UNIT_TYPE_DEAD) then
         return
@@ -174,9 +194,21 @@ function Trig_AIML_SH_ActForUnit takes unit sh, player ownP, player enemyP retur
     if healTgt != null then
         if GetUnitState(sh, UNIT_STATE_MANA) >= 65.0 then
             call IssueTargetOrder(sh, "healingwave", healTgt)
+            set healTgt = null
+            return
         endif
     endif
     set healTgt = null
+
+    // follow Salvo focus only as normal-attack fallback; never override active casting window
+    if Trig_AIML_SH_IsCastingSpell(sh) then
+        return
+    endif
+    set focusTgt = Trig_AIML_SH_GetSalvoFocus(ownP)
+    if focusTgt != null and not IsUnitType(focusTgt, UNIT_TYPE_DEAD) and GetOwningPlayer(focusTgt) == enemyP then
+        call IssueTargetOrder(sh, "attack", focusTgt)
+    endif
+    set focusTgt = null
 endfunction
 
 function Trig_AIML_SH_Tick takes nothing returns nothing
